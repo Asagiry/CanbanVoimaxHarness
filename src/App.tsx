@@ -51,6 +51,7 @@ function isEditableElement(el: HTMLElement | null): boolean {
 export default function App() {
   const { rootStyle, zoomPercent, showIndicator, resetZoom } = useUiZoom();
   const { t } = useTranslation();
+  const isExplorerOpen = useCortexStore((s) => s.isExplorerOpen);
   const loadTasks = useBoardStore((s) => s.loadTasks);
   const loadBoards = useBoardStore((s) => s.loadBoards);
   const loadProjects = useProjectStore((s) => s.loadProjects);
@@ -120,11 +121,24 @@ export default function App() {
 
         {/* Main Workspace Area */}
         <div className="flex-1 flex flex-row min-h-0 min-w-0 overflow-hidden relative">
-          {/* Left Sidebar: Cortex Explorer */}
-          <CortexExplorer />
+          {/* Left Sidebar: Cortex Explorer (collapsible with smooth animation) */}
+          <div
+            aria-hidden={!isExplorerOpen}
+            className={`h-full shrink-0 overflow-hidden transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isExplorerOpen
+                ? 'w-[268px] opacity-100 translate-x-0'
+                : 'w-0 opacity-0 -translate-x-3 pointer-events-none'
+            }`}
+          >
+            <CortexExplorer />
+          </div>
 
           {/* Center: Kanban Board Control Plane */}
-          <main className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden">
+          <main
+            className={`flex-1 flex flex-col min-h-0 min-w-0 my-1.5 mr-1.5 h-[calc(100%-0.75rem)] rounded-xl border border-[#ebebeb] dark:border-[#212126] shadow-2xs overflow-hidden transition-[margin,colors] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isExplorerOpen ? 'ml-0' : 'ml-1.5'
+            }`}
+          >
             <KanbanBoard />
           </main>
         </div>

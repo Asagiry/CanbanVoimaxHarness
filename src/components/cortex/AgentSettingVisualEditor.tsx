@@ -58,7 +58,7 @@ export default function AgentSettingVisualEditor({
 
   const [model, setModel] = useState<string>('inherit');
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>('off');
-  const [contextWindow, setContextWindow] = useState<number>(200000);
+  const [contextWindow, setContextWindow] = useState<number>(128000);
   const [maxTokens, setMaxTokens] = useState<number>(8192);
   const [allowedToolsData, setAllowedToolsData] = useState<{
     has: boolean;

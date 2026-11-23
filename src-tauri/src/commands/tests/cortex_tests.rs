@@ -236,7 +236,7 @@ use std::path::PathBuf;
         let parsed_setting: crate::config::AgentSetting =
             serde_json::from_str(&setting).expect("parse setting");
         assert_eq!(parsed_setting.model, None);
-        assert_eq!(parsed_setting.context_window, Some(200000));
+        assert_eq!(parsed_setting.context_window, Some(128000));
         assert_eq!(parsed_setting.temperature, Some(0.2));
         assert_eq!(parsed_setting.max_tokens, Some(8192));
         assert!(parsed_setting.icon.is_some(), "created setting must have icon");
@@ -436,89 +436,6 @@ use std::path::PathBuf;
         let _ = tokio::fs::remove_dir_all(&base).await;
     }
 
-
-
-    #[tokio::test]
-    async fn test_sync_tool_policies_to_personas_frontmatter() {
-        // Verification: persona.md must remain untouched (zero file mutation churn)
-        // and tool permissions are resolved purely from ToolPolicyConfig.
-        let base = PathBuf::from("target").join(format!("cvh_policy_sync_{}", uuid::Uuid::new_v4()));
-        let agent_dir = base.join(".cvh").join("agents").join("developer");
-        tokio::fs::create_dir_all(&agent_dir).await.expect("test dir");
-
-        let initial_persona = r#"---
-name: developer
-description: Developer persona
-tools: [read_file]
----
-# Developer Instructions
-Write code.
-"#;
-        tokio::fs::write(agent_dir.join("persona.md"), initial_persona)
-            .await
-            .expect("write persona");
-
-        let mut policy = crate::config::ToolPolicyConfig::default();
-        let mut dev_map = std::collections::HashMap::new();
-        dev_map.insert("read_file".to_string(), true);
-        dev_map.insert("edit_file".to_string(), true);
-        dev_map.insert("write_file".to_string(), true);
-        dev_map.insert("web_search".to_string(), false);
-        policy.stage_overrides.insert("dev".to_string(), dev_map);
-
-        crate::config::sync_tool_policies_to_personas(&base, &policy)
-            .await
-            .expect("sync policies");
-
-        let post_sync = tokio::fs::read_to_string(agent_dir.join("persona.md"))
-            .await
-            .expect("read post sync");
-        // Must be identical: persona.md is NOT mutated by tool policy saves
-        assert_eq!(post_sync, initial_persona);
-
-        // Tool permission checks work directly from policy
-        assert!(crate::config::is_tool_allowed(&policy, Some("dev"), "read_file"));
-        assert!(crate::config::is_tool_allowed(&policy, Some("dev"), "edit_file"));
-        assert!(!crate::config::is_tool_allowed(&policy, Some("dev"), "web_search"));
-
-        let _ = tokio::fs::remove_dir_all(&base).await;
-    }
-
-
-    #[tokio::test]
-    async fn test_agent_setting_context_window_strict_resolution() {
-        let base = PathBuf::from("target").join(format!("cvh_cw_test_{}", uuid::Uuid::new_v4()));
-        let dev_dir = base.join(".cvh").join("agents").join("developer");
-        tokio::fs::create_dir_all(&dev_dir).await.expect("create dev dir");
-        tokio::fs::write(
-            dev_dir.join("setting"),
-            r#"{"context_window": 400000, "model": "gemini-3.8-flash-high"}"#,
-        )
-        .await
-        .expect("write dev setting");
-
-        let custom_dir = base.join(".cvh").join("agents").join("architect");
-        tokio::fs::create_dir_all(&custom_dir).await.expect("create custom dir");
-        tokio::fs::write(
-            custom_dir.join("setting"),
-            r#"{"contextWindow": 300000}"#,
-        )
-        .await
-        .expect("write custom setting");
-
-        // 1. Resolved directly from agent setting
-        let dev_setting = crate::config::load_agent_setting(&base, "developer").await;
-        assert_eq!(dev_setting.context_window, Some(400000));
-
-        let custom_setting = crate::config::load_agent_setting(&base, "architect").await;
-        assert_eq!(custom_setting.context_window, Some(300000));
-
-        // 2. Fallback to 128_000 if not configured
-        let missing_setting = crate::config::load_agent_setting(&base, "non-existent").await;
-        assert_eq!(missing_setting.context_window.unwrap_or(128_000), 128_000);
-
-        let _ = tokio::fs::remove_dir_all(&base).await;
-    }
 
 
     #[tokio::test]

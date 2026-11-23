@@ -174,6 +174,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[task1]).await.expect("save task1");
 
@@ -222,6 +223,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[t1.clone(), task2]).await.expect("save task2");
 
@@ -336,6 +338,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[task]).await.expect("save task");
 
@@ -438,83 +441,6 @@ use std::path::PathBuf;
     }
 
     #[tokio::test]
-    async fn test_move_task_to_plan_stage_autorun_and_running_status() {
-        let tmp = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("tmp")
-            .join(format!("cvh_test_plan_autorun_{}", uuid::Uuid::new_v4()));
-        let _ = tokio::fs::create_dir_all(&tmp).await;
-
-        // Scaffold minimal boards.json with development board containing backlog, plan (persona planner), dev, and ready
-        let boards_cfg = serde_json::json!({
-            "active_board_id": "development",
-            "boards": [
-                {
-                    "id": "development",
-                    "name": "Разработка",
-                    "columns": [
-                        { "id": "backlog", "title": "Бэклог", "auto_run": false },
-                        { "id": "plan", "title": "Планирование", "persona": "planner", "auto_run": true },
-                        { "id": "dev", "title": "В работе", "persona": "cvh-dev", "auto_run": true },
-                        { "id": "ready", "title": "Готово", "terminal": true }
-                    ]
-                }
-            ]
-        });
-        let boards_path = tmp.join(".cvh").join("boards.json");
-        let _ = tokio::fs::create_dir_all(tmp.join(".cvh")).await;
-        tokio::fs::write(&boards_path, serde_json::to_string_pretty(&boards_cfg).unwrap())
-            .await
-            .expect("write boards.json");
-
-        // Create task in backlog
-        let task = internal_create_task(
-            &tmp,
-            "Plan Task".to_string(),
-            "Move to plan test".to_string(),
-            "backlog".to_string(),
-            Some("development".to_string()),
-            Some(true),
-            None,
-            Some("CVH-101".to_string()),
-            None,
-            None,
-            None,
-        )
-        .await
-        .expect("create task");
-
-        assert_eq!(task.stage_id, "backlog");
-        assert_ne!(task.status.as_deref(), Some("running"));
-
-        // Move task to 'plan' column
-        let moved = internal_move_task_stage(
-            &tmp,
-            "CVH-101",
-            "plan",
-            None,
-            None,
-            None,
-            None,
-            false,
-            Some("development".to_string()),
-        )
-        .await
-        .expect("move task to plan must succeed");
-
-        assert_eq!(moved.stage_id, "plan", "Task must move to 'plan'");
-        assert_ne!(moved.stage_id, "ready", "Task must NEVER falsely move to 'ready'");
-        assert_eq!(
-            moved.status.as_deref(),
-            Some("running"),
-            "Task moving to stage with persona 'planner' and auto_run=true must enter 'running' status!"
-        );
-        assert_ne!(moved.status.as_deref(), Some("done"), "Task status must NOT be 'done'");
-
-        let _ = tokio::fs::remove_dir_all(&tmp).await;
-    }
-
-    #[tokio::test]
     async fn test_move_task_stage_case_insensitive_and_trimmed() {
         let tmp = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("target")
@@ -571,6 +497,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&tmp, &[task]).await.expect("save task");
 
@@ -877,6 +804,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         save_tasks_to_disk(&base, &[task]).await.expect("save task");
@@ -995,6 +923,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         save_tasks_to_disk(&base, &[task]).await.expect("save task");
@@ -1071,6 +1000,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         let foreign_parent = Task {
@@ -1108,6 +1038,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         let foreign_child = Task {
@@ -1145,6 +1076,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         // Directly insert foreign tasks into Proj1's SQLite to simulate contamination
@@ -1213,6 +1145,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         crate::db::db_upsert_all_tasks(&base, std::slice::from_ref(&task)).expect("db upsert");

@@ -295,159 +295,31 @@ use std::sync::Arc;
 
     #[tokio::test]
     async fn test_role_specific_isolated_rules() {
-        println!("current_dir: {:?}", std::env::current_dir());
-        let manifest_dir = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        let repo_root = manifest_dir.parent().unwrap();
-        println!("repo_root: {:?}", repo_root);
+        let base = std::path::PathBuf::from("target").join(format!("cvh_role_rules_{}", uuid::Uuid::new_v4()));
+        let shared = base.join(".cvh").join("rules");
+        let planner_dir = base.join(".cvh").join("agents").join("planner").join("rules");
+        let reviewer_dir = base.join(".cvh").join("agents").join("reviewer").join("rules");
+        tokio::fs::create_dir_all(&shared).await.unwrap();
+        tokio::fs::create_dir_all(&planner_dir).await.unwrap();
+        tokio::fs::create_dir_all(&reviewer_dir).await.unwrap();
 
-        let planner_rules = get_available_rules(repo_root, Some("planner"));
-        println!("planner_rules: {:?}", planner_rules);
-        assert_eq!(
-            planner_rules,
-            vec![
-                "anti-sycophancy",
-                "antislop",
-                "architecture",
-                "backend_agent_map",
-                "backend_config_map",
-                "backend_map",
-                "backend_platform_map",
-                "backend_storage_map",
-                "backend_tasks_map",
-                "be-ambitious",
-                "decomposition",
-                "frontend_board_map",
-                "frontend_cortex_map",
-                "frontend_drawer_map",
-                "frontend_map",
-                "frontend_settings_map",
-                "frontend_shared_map",
-                "ponytail",
-                "review-checklist",
-                "rules-sync",
-                "scope-hygiene",
-            ]
-        );
+        tokio::fs::write(shared.join("shared_arch.md"), "# Shared").await.unwrap();
+        tokio::fs::write(shared.join("runtime.md"), "# Runtime").await.unwrap();
+        tokio::fs::write(planner_dir.join("decomposition.md"), "# Plan").await.unwrap();
+        tokio::fs::write(reviewer_dir.join("verdict.md"), "# Review").await.unwrap();
 
-        let dev_rules = get_available_rules(repo_root, Some("developer"));
-        assert_eq!(
-            dev_rules,
-            vec![
-                "anti-sycophancy",
-                "antislop",
-                "architecture",
-                "backend",
-                "backend_agent_map",
-                "backend_config_map",
-                "backend_map",
-                "backend_platform_map",
-                "backend_storage_map",
-                "backend_tasks_map",
-                "frontend",
-                "frontend_board_map",
-                "frontend_cortex_map",
-                "frontend_drawer_map",
-                "frontend_map",
-                "frontend_settings_map",
-                "frontend_shared_map",
-                "ponytail",
-                "review-checklist",
-                "rules-sync",
-                "sensors",
-            ]
-        );
+        let planner_rules = get_available_rules(&base, Some("planner"));
+        assert!(planner_rules.contains(&"shared_arch".to_string()));
+        assert!(planner_rules.contains(&"decomposition".to_string()));
+        assert!(!planner_rules.contains(&"verdict".to_string()));
+        assert!(!planner_rules.contains(&"runtime".to_string()));
 
-        let reviewer_rules = get_available_rules(repo_root, Some("reviewer"));
-        assert_eq!(
-            reviewer_rules,
-            vec![
-                "anti-sycophancy",
-                "antislop",
-                "architecture",
-                "backend-invariants",
-                "backend_agent_map",
-                "backend_config_map",
-                "backend_map",
-                "backend_platform_map",
-                "backend_storage_map",
-                "backend_tasks_map",
-                "frontend-invariants",
-                "frontend_board_map",
-                "frontend_cortex_map",
-                "frontend_drawer_map",
-                "frontend_map",
-                "frontend_settings_map",
-                "frontend_shared_map",
-                "ponytail",
-                "review-checklist",
-                "rules-sync",
-                "verdict-routing",
-            ]
-        );
-        assert!(!reviewer_rules.contains(&"boards".to_string()), "Reviewer must NOT have boards rule");
-        assert!(!reviewer_rules.contains(&"retro".to_string()), "Reviewer must NOT have retro rule");
+        let reviewer_rules = get_available_rules(&base, Some("reviewer"));
+        assert!(reviewer_rules.contains(&"shared_arch".to_string()));
+        assert!(reviewer_rules.contains(&"verdict".to_string()));
+        assert!(!reviewer_rules.contains(&"decomposition".to_string()));
 
-        let retro_rules = get_available_rules(repo_root, Some("retro"));
-        assert_eq!(
-            retro_rules,
-            vec![
-                "anti-sycophancy",
-                "antislop",
-                "architecture",
-                "backend_agent_map",
-                "backend_config_map",
-                "backend_map",
-                "backend_platform_map",
-                "backend_storage_map",
-                "backend_tasks_map",
-                "frontend_board_map",
-                "frontend_cortex_map",
-                "frontend_drawer_map",
-                "frontend_map",
-                "frontend_settings_map",
-                "frontend_shared_map",
-                "ponytail",
-                "reflection-methodology",
-                "review-checklist",
-                "rule-evolution",
-                "rules-sync",
-            ]
-        );
-
-        let cvh_dev_rules = get_available_rules(repo_root, Some("cvh-dev"));
-        assert_eq!(
-            cvh_dev_rules,
-            vec![
-                "agents",
-                "anti-sycophancy",
-                "antislop",
-                "architecture",
-                "backend_agent_map",
-                "backend_config_map",
-                "backend_map",
-                "backend_platform_map",
-                "backend_storage_map",
-                "backend_tasks_map",
-                "boards",
-                "frontend_board_map",
-                "frontend_cortex_map",
-                "frontend_drawer_map",
-                "frontend_map",
-                "frontend_settings_map",
-                "frontend_shared_map",
-                "hooks",
-                "pipeline-setup",
-                "ponytail",
-                "review-checklist",
-                "role-developer",
-                "role-planner",
-                "role-retro",
-                "role-reviewer",
-                "rules-sync",
-                "runtime-rules",
-                "tools",
-            ]
-        );
+        let _ = tokio::fs::remove_dir_all(&base).await;
     }
 
 

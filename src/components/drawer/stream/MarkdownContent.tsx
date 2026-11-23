@@ -5,6 +5,7 @@ import {
   sanitizeMarkdownUrl,
   type InlineNode,
 } from '../../../lib/markdown';
+import { openExternalUrl } from '../../../lib/openUrl';
 import {
   LightboxContext,
   MarkdownCodeBlock,
@@ -53,7 +54,14 @@ export function renderInlineNodes(nodes: InlineNode[], prefix: string): React.Re
             href={safeHref}
             target={safeHref === '#' ? undefined : '_blank'}
             rel={safeHref === '#' ? undefined : 'noopener noreferrer'}
-            className="text-sky-600 dark:text-sky-400 hover:underline"
+            onClick={(e) => {
+              if (safeHref && safeHref !== '#') {
+                e.preventDefault();
+                e.stopPropagation();
+                void openExternalUrl(safeHref);
+              }
+            }}
+            className="text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
           >
             {node.children.length > 0 ? renderInlineNodes(node.children, `${key}-l`) : node.text}
           </a>

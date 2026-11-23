@@ -22,11 +22,11 @@ export function SteerModelMenu({
   const { t } = useTranslation();
 
   return (
-    <div className="relative flex items-center gap-2">
+    <div className="relative flex items-center gap-2 min-w-0 max-w-full">
       <button
         type="button"
         onClick={onToggle}
-        className="px-3 py-1.5 rounded-full bg-[#f4f4f5] dark:bg-[#17171b] hover:bg-[#e4e4e7] dark:hover:bg-[#232328] text-[#171717] dark:text-[#f4f4f5] text-[13px] border border-[#ebebeb] dark:border-[#2c2c33] transition cursor-pointer flex items-center gap-1.5 max-w-[280px] font-sans"
+        className="px-3 py-1.5 rounded-full bg-[#f4f4f5] dark:bg-[#17171b] hover:bg-[#e4e4e7] dark:hover:bg-[#232328] text-[#171717] dark:text-[#f4f4f5] text-[13px] border border-[#ebebeb] dark:border-[#2c2c33] transition cursor-pointer flex items-center gap-1.5 max-w-[280px] min-w-0 font-sans"
         aria-label={t('drawer.taskModel', { model: modelId })}
       >
         <span className="truncate">{providerModelLabel}</span>

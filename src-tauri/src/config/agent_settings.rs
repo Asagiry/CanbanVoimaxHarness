@@ -7,7 +7,7 @@ use crate::config::models::normalize_tool_name;
 
 pub const DEFAULT_AGENT_SETTING_JSON: &str = r##"{
   "model": null,
-  "context_window": 200000,
+  "context_window": 128000,
   "temperature": 0.2,
   "max_tokens": 8192,
   "icon": "Cpu",

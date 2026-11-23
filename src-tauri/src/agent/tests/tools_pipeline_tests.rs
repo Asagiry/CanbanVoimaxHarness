@@ -130,6 +130,7 @@ use std::sync::Arc;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         crate::commands::tasks::save_tasks_to_disk(&base, &[task]).await.expect("save task");
 
@@ -270,56 +271,6 @@ use std::sync::Arc;
             .await
             .expect_err("advance from terminal column must fail");
         assert!(res_err.to_string().contains("уже находится на последнем этапе пайплайна"), "got: {}", res_err);
-
-        let _ = tokio::fs::remove_dir_all(&base).await;
-    }
-
-    #[tokio::test]
-    async fn test_pipeline_move_task_explicit_target_stage() {
-        let base = std::path::PathBuf::from("target").join(format!("cvh_move_tgt_{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(base.join(".cvh")).await.expect("test dirs");
-
-        let (boards_cfg, _) = make_test_board(&base);
-        crate::config::save_boards_config(&base, &boards_cfg).await.expect("save boards");
-
-        // Seed task in dev
-        let task = make_test_task("CVH-061", "dev", "test-board");
-        crate::commands::tasks::save_tasks_to_disk(&base, &[task]).await.expect("save task");
-
-        let flag = Arc::new(AtomicBool::new(false));
-        let policy = ToolPolicyConfig::default();
-        let tool_ctx = ToolContext {
-            repo_root: &base,
-            worktree_dir: &base,
-            stage_id: Some("dev"),
-            role: Some("developer"),
-            abort_handle: Arc::clone(&flag),
-            tool_policy: &policy,
-            task_id: Some("CVH-061"),
-            agent_allowed_tools: None,
-            app_handle: None,
-            base_url: None,
-            api_key: None,
-            model: None,
-            temperature: None,
-            reasoning_effort: None,
-            call_id: None,
-        };
-
-        // Move directly from dev to ready via target_stage
-        let res = execute_tool(&tool_ctx, "move_task", &serde_json::json!({
-            "target_stage": "ready",
-            "summary": "Fast-tracked verification"
-        }))
-        .await
-        .expect("move_task with target_stage");
-        assert!(res.contains("УСПЕШНО"));
-
-        let tasks = crate::commands::tasks::load_tasks_from_disk(&base).await;
-        let t = tasks.iter().find(|t| t.id == "CVH-061").expect("find task");
-        assert_eq!(t.stage_id, "ready");
-        assert_eq!(t.status.as_deref(), Some("done"));
-        assert_eq!(t.handover_summary.as_deref(), Some("Fast-tracked verification"));
 
         let _ = tokio::fs::remove_dir_all(&base).await;
     }

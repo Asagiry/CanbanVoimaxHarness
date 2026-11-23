@@ -1,5 +1,5 @@
 import { useState, memo } from 'react';
-import { GitFork, ChevronDown, MessageSquare } from 'lucide-react';
+import { GitFork, ChevronDown, MessageSquare, RotateCcw } from 'lucide-react';
 import { KanbanTask } from '../../types';
 import { useTranslation } from '../../stores/languageStore';
 import { useBoardStore } from '../../stores/boardStore';
@@ -80,16 +80,22 @@ export interface CardSubtaskBadgeProps {
 export const CardSubtaskBadge = memo(function CardSubtaskBadge({
   task: _task,
   subtasks,
-  isDone = false,
+  isDone: _isDone = false,
 }: CardSubtaskBadgeProps) {
   const { language, t } = useTranslation();
   const openDrawer = useDrawerStore((s) => s.openDrawer);
   const columns = useBoardStore(useShallow((s) => s.columns));
+  const updateTask = useBoardStore((s) => s.updateTask);
   const [isSubtasksOpen, setIsSubtasksOpen] = useState(false);
 
-  if (!isDone || subtasks.length === 0) {
+  if (subtasks.length === 0) {
     return null;
   }
+
+  const handleRestoreSubtask = (subId: string) => {
+    if (!subId) return;
+    updateTask(subId, { status: 'idle', collapsed: false, completedAt: undefined });
+  };
 
   return (
     <div className="mt-2.5 pt-2 border-t border-[#ebebeb] dark:border-[#212126]">
@@ -135,24 +141,26 @@ export const CardSubtaskBadge = memo(function CardSubtaskBadge({
                 : 0;
 
             return (
-              <button
+              <div
                 key={subId || `subtask-${subSuffix}-${stageTitle}`}
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (subId) openDrawer(subId);
-                }}
-                className="w-full text-left flex items-center justify-between p-1.5 rounded bg-[#f8f9fa] dark:bg-[#111114] hover:bg-[#f1f3f5] dark:hover:bg-[#232328] border border-[#e9ecef] dark:border-[#2c2c33] cursor-pointer transition text-[10px] font-mono group"
-                aria-label={t('card.openSubtaskDialog', { id: sub.id })}
+                className="w-full text-left flex items-center justify-between p-1.5 rounded bg-[#f8f9fa] dark:bg-[#111114] hover:bg-[#f1f3f5] dark:hover:bg-[#232328] border border-[#e9ecef] dark:border-[#2c2c33] transition text-[10px] font-mono group"
               >
-                <div className="flex items-center gap-1.5 truncate min-w-0">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (subId) openDrawer(subId);
+                  }}
+                  className="flex items-center gap-1.5 truncate min-w-0 flex-1 text-left cursor-pointer"
+                  aria-label={t('card.openSubtaskDialog', { id: sub.id })}
+                >
                   <span className="font-semibold text-[#0284c7] shrink-0">
                     {subSuffix} {stageTitle}
                   </span>
                   <span className="text-[#666666] dark:text-[#71717a] truncate">
                     {(sub?.title ?? '').replace(/^\[.*?\]\s*/, '')}
                   </span>
-                </div>
+                </button>
                 <div className="flex items-center gap-1.5 shrink-0 ml-2">
                   {subDuration > 0 && (
                     <span className="text-[10px] font-mono text-[#8f8f8f] dark:text-[#71717a] tabular-nums">
@@ -180,9 +188,33 @@ export const CardSubtaskBadge = memo(function CardSubtaskBadge({
                       {language === 'ru' ? 'Готово' : 'Done'}
                     </span>
                   )}
-                  <MessageSquare className="h-3 w-3 block shrink-0 text-[#8f8f8f] dark:text-[#71717a] group-hover:text-[#171717] dark:group-hover:text-[#f4f4f5] transition" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (subId) openDrawer(subId);
+                    }}
+                    title={t('card.openSubtaskDialog', { id: sub.id })}
+                    className="p-0.5 rounded hover:bg-[#e2e8f0] dark:hover:bg-[#2c2c33] text-[#8f8f8f] dark:text-[#71717a] hover:text-[#171717] dark:hover:text-[#f4f4f5] transition cursor-pointer"
+                  >
+                    <MessageSquare className="h-3 w-3 block shrink-0" />
+                  </button>
+                  {(sub.collapsed || _isDone) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRestoreSubtask(subId);
+                      }}
+                      title={language === 'ru' ? 'Вернуть на доску' : 'Restore to board'}
+                      aria-label={language === 'ru' ? 'Вернуть на доску' : 'Restore to board'}
+                      className="p-0.5 rounded hover:bg-[#e0f2fe] dark:hover:bg-[#0c4a6e]/40 text-[#8f8f8f] dark:text-[#71717a] hover:text-[#0284c7] dark:hover:text-[#38bdf8] transition cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3 block shrink-0" />
+                    </button>
+                  )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

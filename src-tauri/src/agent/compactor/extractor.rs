@@ -43,6 +43,11 @@ pub fn format_conversation_for_compaction(messages: &[ChatMessage]) -> String {
             Role::Tool => "TOOL_RESULT",
         };
         out.push_str(&format!("### Message {} [{}]\n", i + 1, role_str));
+        if let Some(ref reasoning) = msg.reasoning_content {
+            out.push_str("<thinking>\n");
+            out.push_str(reasoning);
+            out.push_str("\n</thinking>\n");
+        }
         if let Some(ref content) = msg.content {
             out.push_str(content);
             out.push('\n');

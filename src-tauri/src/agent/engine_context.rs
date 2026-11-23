@@ -323,10 +323,46 @@ where
 
     if current_tokens >= compaction_threshold {
         let target_window = (context_window * 3) / 4;
-        let compaction_res = compactor::compact_conversation_to_target(messages, target_window, None);
-        if compaction_res.saved_chars > 0 || compactor::estimate_tokens(messages) < current_tokens {
+        let condense_end = messages.len().saturating_sub(4);
+        let llm_summary = if condense_end > 2 {
+            let summary = compactor::condense_context_with_llm(
+                &config.task_id,
+                &messages[1..condense_end],
+                &config.model,
+                &config.base_url,
+                config.api_key.as_deref(),
+                Some(&config.task_title),
+                Some(&config.task_description),
+            )
+            .await;
+            if summary.trim().is_empty() { None } else { Some(summary) }
+        } else {
+            None
+        };
+
+        let mut summary_text_opt = llm_summary.clone();
+        let mut compacted_count = 0usize;
+        if let Some(ref summary) = llm_summary {
+            let mut next_messages = Vec::with_capacity(messages.len() - (condense_end - 1) + 1);
+            next_messages.push(messages[0].clone());
+            next_messages.push(crate::llm::ChatMessage::user(format!(
+                "# Compacted Context Summary\n\n{}",
+                summary
+            )));
+            next_messages.extend_from_slice(&messages[condense_end..]);
+            compacted_count = condense_end - 1;
+            *messages = next_messages;
+        }
+        if compactor::estimate_tokens(messages) > target_window {
+            let fallback_res = compactor::compact_conversation_to_target(messages, target_window, None);
+            compacted_count += fallback_res.evaporated_tools_count;
+            if summary_text_opt.is_none() && !fallback_res.preserved_state_summary.is_empty() {
+                summary_text_opt = Some(fallback_res.preserved_state_summary);
+            }
+        }
+        if compactor::estimate_tokens(messages) < current_tokens {
             let tokens_after = compactor::estimate_tokens(messages);
-            let saved_tokens = compaction_res.estimated_saved_tokens;
+            let saved_tokens = current_tokens.saturating_sub(tokens_after);
             let stdout_msg = format!(
                 "Контекст успешно сжат. Сохранено {} токенов. Контекст сокращен с {} до {} токенов.",
                 saved_tokens, current_tokens, tokens_after
@@ -350,18 +386,15 @@ where
                 images: None,
             };
 
-            let summary_text = if !compaction_res.preserved_state_summary.is_empty() {
-                compaction_res.preserved_state_summary.clone()
-            } else {
-                "Dynamic context compaction: older turns condensed to preserve context window.".to_string()
-            };
+            let summary_text = summary_text_opt
+                .unwrap_or_else(|| "Dynamic context compaction: older turns condensed to preserve context window.".to_string());
             let compacted_item = crate::db::ActivityItem {
                 id: format!("compacted-{}-{}", config.task_id, chrono::Utc::now().timestamp_millis()),
                 item_type: "compacted".to_string(),
                 timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
                 content: Some(summary_text),
                 tool: Some(serde_json::json!({
-                    "compactedCount": compaction_res.evaporated_tools_count,
+                    "compactedCount": compacted_count,
                     "savedTokens": saved_tokens,
                     "tokensBefore": current_tokens,
                     "tokensAfter": tokens_after,
@@ -436,9 +469,9 @@ where
             }
 
             event_sink(crate::agent::types::AgentEvent::Compacted {
-                saved_chars: compaction_res.saved_chars,
-                estimated_saved_tokens: compaction_res.estimated_saved_tokens,
-                evaporated_count: compaction_res.evaporated_tools_count,
+                saved_chars: saved_tokens * 4,
+                estimated_saved_tokens: saved_tokens,
+                evaporated_count: compacted_count,
                 tokens_before: current_tokens,
                 tokens_after,
             });

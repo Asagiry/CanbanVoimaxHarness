@@ -183,6 +183,7 @@ pub async fn internal_create_task_with_base(
         project_path: Some(root.to_string_lossy().to_string()),
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
     };
 
     // Persist immediately to SQLite so hooks or subsequent transitions find the task

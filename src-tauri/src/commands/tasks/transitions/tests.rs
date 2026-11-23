@@ -41,6 +41,7 @@ fn sample_task(id: &str, stage_id: &str, status: &str) -> Task {
         project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
     }
 }
 

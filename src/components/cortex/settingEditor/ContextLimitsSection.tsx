@@ -68,9 +68,6 @@ export function ContextLimitsSection({
               );
             })}
           </div>
-          <p className="text-[10px] text-[#8f8f8f] dark:text-[#71717a] font-sans leading-tight pt-1">
-            {t('ruleEditor.contextWindowHint')}
-          </p>
         </div>
 
         {/* Максимально токенов вывода */}
@@ -114,9 +111,6 @@ export function ContextLimitsSection({
               );
             })}
           </div>
-          <p className="text-[10px] text-[#8f8f8f] dark:text-[#71717a] font-sans leading-tight pt-1">
-            {t('ruleEditor.maxTokensHint')}
-          </p>
         </div>
       </div>
     </section>

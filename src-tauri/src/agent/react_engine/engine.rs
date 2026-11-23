@@ -141,5 +141,40 @@ pub fn detect_degenerate_command_or_loop(
         }
     }
 
+    // Catch alternating loops (e.g. A-B-A-C-A-D where identical call A repeats >= 3 times in window)
+    if !norm_args.is_empty() {
+        let exact_hits = recent_calls
+            .iter()
+            .filter(|(rn, ra)| {
+                let (n, a) = normalize_tool_call_for_circuit_breaker(rn, ra);
+                n == canon_name && a == norm_args
+            })
+            .count();
+        if exact_hits >= 3 {
+            return Some(
+                "CircuitBreaker: Alternating repetitive tool call detected in recent window. Stop repeating this exact query and move to implementation or final synthesis.".to_string(),
+            );
+        }
+    }
+
+    // Catch serial grep enumeration (e.g. grep pattern="ClassId = 11", "12", "13"...)
+    if canon_name == "grep" {
+        let pref: String = norm_args.chars().take(60).collect();
+        if pref.chars().count() >= 60 {
+            let similar_grep_hits = recent_calls
+                .iter()
+                .filter(|(rn, ra)| {
+                    let (n, a) = normalize_tool_call_for_circuit_breaker(rn, ra);
+                    n == "grep" && a.chars().take(60).collect::<String>() == pref
+                })
+                .count();
+            if similar_grep_hits >= 5 {
+                return Some(
+                    "CircuitBreaker: Serial grep enumeration detected on the same path/prefix. Broaden your regex (e.g. `ClassId = \\d+`) or read the target file directly instead of enumerating values one by one.".to_string(),
+                );
+            }
+        }
+    }
+
     None
 }

@@ -50,6 +50,12 @@ pub fn default_tool_settings() -> HashMap<String, serde_json::Value> {
     map.insert("subagent_bg".to_string(), serde_json::json!({ "max_concurrent": 3 }));
     map.insert("todo_write".to_string(), serde_json::json!({ "min_items": 3, "max_items": 20 }));
     map.insert("execute_command".to_string(), serde_json::json!({ "timeout_sec": 180, "shell": "bash" }));
+    map.insert("web_search".to_string(), serde_json::json!({
+        "provider": "gemini",
+        "api_key": "",
+        "model": "gemini-4-hydrogen",
+        "limit": 5
+    }));
     map
 }
 

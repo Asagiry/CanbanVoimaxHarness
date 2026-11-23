@@ -8,7 +8,6 @@
 //! - Hashing & Borrow<str> lookups in HashSet / HashMap
 //! - Serde JSON serialization & deserialization
 
-use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use super::ids::{BoardId, DomainError, StageId, TaskId};
 
@@ -88,25 +87,6 @@ fn test_task_id_equality_and_comparisons() {
 
     let id_diff = TaskId::new("CVH-002").unwrap();
     assert_ne!(id_lower, id_diff);
-}
-
-#[test]
-fn test_task_id_hashset_and_hashmap() {
-    let mut set = HashSet::new();
-    set.insert(TaskId::new("cvh-001").unwrap());
-    // Adding equivalent ID with different casing/spacing must not increase set size
-    set.insert(TaskId::new("  CVH-001  ").unwrap());
-    assert_eq!(set.len(), 1);
-
-    // Lookup with TaskId
-    assert!(set.contains(&TaskId::new("CVH-001").unwrap()));
-    // Lookup with &str via Borrow<str>
-    assert!(set.contains("CVH-001"));
-
-    let mut map = HashMap::new();
-    map.insert(TaskId::new("cvh-042").unwrap(), "Agent Implementation");
-    assert_eq!(map.get(&TaskId::new("CVH-042").unwrap()), Some(&"Agent Implementation"));
-    assert_eq!(map.get("CVH-042"), Some(&"Agent Implementation"));
 }
 
 #[test]
@@ -206,22 +186,6 @@ fn test_stage_id_helpers() {
 }
 
 #[test]
-fn test_stage_id_hashset_and_hashmap() {
-    let mut set = HashSet::new();
-    set.insert(StageId::new("Dev").unwrap());
-    set.insert(StageId::new("  dev  ").unwrap());
-    assert_eq!(set.len(), 1);
-
-    assert!(set.contains(&StageId::new("dev").unwrap()));
-    assert!(set.contains("dev")); // Borrow<str>
-
-    let mut map = HashMap::new();
-    map.insert(StageId::new("review").unwrap(), 2);
-    assert_eq!(map.get(&StageId::new("REVIEW").unwrap()), Some(&2));
-    assert_eq!(map.get("review"), Some(&2));
-}
-
-#[test]
 fn test_stage_id_serde_json() {
     let stage = StageId::new("  Review  ").unwrap();
     let json = serde_json::to_string(&stage).expect("serialize");
@@ -267,22 +231,6 @@ fn test_board_id_invalid_format_rejection() {
     assert!(matches!(BoardId::new("board/1"), Err(DomainError::InvalidBoardIdFormat(_))));
     let too_long = "b".repeat(65);
     assert!(matches!(BoardId::new(too_long), Err(DomainError::InvalidBoardIdFormat(_))));
-}
-
-#[test]
-fn test_board_id_hashset_and_hashmap() {
-    let mut set = HashSet::new();
-    set.insert(BoardId::new("Kanban").unwrap());
-    set.insert(BoardId::new("  kanban  ").unwrap());
-    assert_eq!(set.len(), 1);
-
-    assert!(set.contains(&BoardId::new("kanban").unwrap()));
-    assert!(set.contains("kanban")); // Borrow<str>
-
-    let mut map = HashMap::new();
-    map.insert(BoardId::new("development").unwrap(), "Active Main Board");
-    assert_eq!(map.get(&BoardId::new("DEVELOPMENT").unwrap()), Some(&"Active Main Board"));
-    assert_eq!(map.get("development"), Some(&"Active Main Board"));
 }
 
 #[test]

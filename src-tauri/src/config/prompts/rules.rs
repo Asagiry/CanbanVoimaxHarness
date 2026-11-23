@@ -88,7 +88,7 @@ Each agent directory `.cvh/agents/<role>/setting` contains JSON configuration wi
 {
   "model": null,
   "temperature": 0.2,
-  "context_window": 200000,
+  "context_window": 128000,
   "max_tokens": 8192,
   "icon": "Cpu",
   "color": "#6366f1"
@@ -324,7 +324,7 @@ When the operator approves a pipeline topology, `cvh-dev` generates:
 └── agents/
     ├── <role_1>/
     │   ├── persona.md       # Frontmatter (icon, color, tools) + Core mandate
-    │   ├── setting          # { "model": "inherit", "context_window": 200000 }
+    │   ├── setting          # { "model": "inherit", "context_window": 128000 }
     │   └── rules/           # Modular JIT rules for the role
     └── <role_2>/
         ...

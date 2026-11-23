@@ -99,6 +99,7 @@ pub async fn handle_child_subtask_advance(
             }
             if t.parent_id.as_deref() == Some(parent_id) {
                 t.status = Some("done".to_string());
+                t.collapsed = Some(true);
                 if t.completed_at.is_none() {
                     t.completed_at = Some(Utc::now().timestamp_millis());
                 }
@@ -143,7 +144,7 @@ pub async fn handle_child_subtask_advance(
             t.parent_id.as_deref().is_some_and(|p| task_id_matches(p, parent_id))
                 && stage_id_matches(&t.stage_id, &target_col.id)
                 && !task_id_matches(&t.id, &subtask_id)
-                && (t.verdict.as_deref() == Some("CHANGES_REQUESTED") || t.status.as_deref() != Some("done"))
+                && t.collapsed != Some(true)
         })
         .max_by_key(|t| (t.subtask_index.unwrap_or(0), t.created_at))
         .cloned();

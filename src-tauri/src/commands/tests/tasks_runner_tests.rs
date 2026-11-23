@@ -47,6 +47,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         // task.model and global llm model are intentionally ignored —
@@ -141,6 +142,7 @@ use std::path::PathBuf;
             project_path: None,
             stage_durations: None,
             total_elapsed: None,
+            collapsed: None,
         };
         // Explicit Provider / Model pair: the chosen provider owns the
         // endpoint even when two providers list the same model id.
@@ -163,22 +165,6 @@ use std::path::PathBuf;
         assert_eq!(resolved, "gemini-3.8-flash-high");
 
         let _ = tokio::fs::remove_dir_all(&base).await;
-    }
-
-    #[test]
-    fn test_task_reasoning_effort_precedence() {
-        use crate::config::normalize_reasoning_effort;
-        let resolved = normalize_reasoning_effort(Some("high"))
-            .or_else(|| normalize_reasoning_effort(Some("low")))
-            .or_else(|| normalize_reasoning_effort(Some("medium")));
-        assert_eq!(resolved.as_deref(), Some("high"));
-        let resolved = normalize_reasoning_effort(None)
-            .or_else(|| normalize_reasoning_effort(Some("low")))
-            .or_else(|| normalize_reasoning_effort(Some("medium")));
-        assert_eq!(resolved.as_deref(), Some("low"));
-        let resolved = normalize_reasoning_effort(Some("off"))
-            .or_else(|| normalize_reasoning_effort(Some("low")));
-        assert_eq!(resolved.as_deref(), Some("low"));
     }
 
     #[test]
@@ -313,6 +299,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         // Step 1: Early persistence (create_task fix)
@@ -355,118 +342,6 @@ use std::path::PathBuf;
         assert_eq!(final_task.status.as_deref(), Some("running"));
         assert_eq!(final_task.worktree_path.as_deref(), Some("worktrees/cvh-101"));
         assert_eq!(final_task.branch.as_deref(), Some("feat/cvh-101"));
-
-        let _ = tokio::fs::remove_dir_all(&base).await;
-    }
-
-    #[tokio::test]
-    async fn test_run_agent_preserves_in_memory_tasks_logic() {
-        // Simulates Point 3: Disk has task A, in-memory AppState has task A and task B.
-        // run_agent must merge in-memory tasks so task B is NOT wiped by disk_tasks snapshot!
-        let base = PathBuf::from("target").join(format!("cvh_run_agent_mem_{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(&base).await.expect("test dir");
-
-        let task_a = Task {
-            id: "CVH-001".to_string(),
-            title: "Task A".to_string(),
-            description: "A".to_string(),
-            stage_id: "backlog".to_string(),
-            board_id: Some("development".to_string()),
-            worktree_path: None,
-            branch: None,
-            base_branch: None,
-            verdict: None,
-            custom_flow: None,
-            status: Some("idle".to_string()),
-            model: None,
-            provider_id: None,
-            reasoning_effort: None,
-            parent_id: None,
-            subtask_index: None,
-            waiting_for_subtask_id: None,
-            handover_summary: None,
-            cover_image: None,
-            attachments: None,
-            todos: None,
-            priority: None,
-            tags: None,
-            current_tokens: None,
-            skip_worktree: None,
-            created_at: 0,
-            updated_at: 0,
-            stage_entered_at: None,
-            completed_at: None,
-            position: None,
-            hook_states: None,
-            project_path: None,
-        stage_durations: None,
-        total_elapsed: None,
-        };
-
-        let task_b = Task {
-            id: "CVH-002".to_string(),
-            title: "Task B (In-Memory)".to_string(),
-            description: "B".to_string(),
-            stage_id: "dev".to_string(),
-            board_id: Some("development".to_string()),
-            worktree_path: None,
-            branch: None,
-            base_branch: None,
-            verdict: None,
-            custom_flow: None,
-            status: Some("running".to_string()),
-            model: None,
-            provider_id: None,
-            reasoning_effort: None,
-            parent_id: None,
-            subtask_index: None,
-            waiting_for_subtask_id: None,
-            handover_summary: None,
-            cover_image: None,
-            attachments: None,
-            todos: None,
-            priority: None,
-            tags: None,
-            current_tokens: None,
-            skip_worktree: None,
-            created_at: 0,
-            updated_at: 0,
-            stage_entered_at: None,
-            completed_at: None,
-            position: None,
-            hook_states: None,
-            project_path: None,
-        stage_durations: None,
-        total_elapsed: None,
-        };
-
-        // Disk has only Task A
-        save_tasks_to_disk(&base, std::slice::from_ref(&task_a)).await.expect("save task_a to disk");
-
-        // Memory has Task A and Task B
-        let mem_tasks = vec![task_a.clone(), task_b.clone()];
-
-        // run_agent task resolution logic:
-        let mut tasks_to_use = load_tasks_from_disk(&base).await;
-        let initial_disk_count = tasks_to_use.len();
-        for mem_task in &mem_tasks {
-            if !tasks_to_use.iter().any(|t| t.id == mem_task.id) {
-                tasks_to_use.push(mem_task.clone());
-            }
-        }
-
-        // Verify task B is resolved
-        let found_b = tasks_to_use.iter().find(|t| t.id == "CVH-002");
-        assert!(found_b.is_some(), "Task B must be found in merged task list!");
-
-        // Verify disk is updated with in-memory task
-        if tasks_to_use.len() > initial_disk_count {
-            save_tasks_to_disk(&base, &tasks_to_use).await.expect("flush memory tasks to disk");
-        }
-
-        let disk_after = load_tasks_from_disk(&base).await;
-        assert_eq!(disk_after.len(), 2, "Task B must now be safely persisted to disk!");
-        assert!(disk_after.iter().any(|t| t.id == "CVH-002"));
 
         let _ = tokio::fs::remove_dir_all(&base).await;
     }

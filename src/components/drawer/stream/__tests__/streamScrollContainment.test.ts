@@ -75,24 +75,6 @@ describe('Drawer Activity Stream Scroll & Overflow Containment', () => {
       expect(html).toContain('overflow-x-hidden');
     });
 
-    it('renders central column wrapper with w-full, max-w-4xl, and min-w-0', () => {
-      const html = renderToString(
-        React.createElement(DrawerActivityStream, {
-          task: mockTask,
-          unifiedActivities: [],
-          isRunning: false,
-          runError: null,
-          onRunAgent: vi.fn(),
-          onClearRunError: vi.fn(),
-        })
-      );
-
-      expect(html).toContain('w-full');
-      expect(html).toContain('max-w-4xl');
-      expect(html).toContain('min-w-0');
-      expect(html).toContain('space-y-3.5');
-    });
-
     it('renders TaskObjectiveCard inside the stream with objective content and containment', () => {
       const html = renderToString(
         React.createElement(DrawerActivityStream, {

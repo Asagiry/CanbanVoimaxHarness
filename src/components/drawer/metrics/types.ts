@@ -28,6 +28,7 @@ export interface TokenBreakdown {
   totalUsedTokens: number;
   systemPromptTokens: number;
   toolDefTokens: number;
+  thoughtTokens: number;
   messageTokens: number;
   isEstimate: boolean;
 }
@@ -36,6 +37,7 @@ export interface GaugeRingGeometry {
   percent: number;
   systemPct: number;
   toolPct: number;
+  thoughtPct: number;
   msgPct: number;
   usedTokensK: string | number;
   maxTokensK: number;

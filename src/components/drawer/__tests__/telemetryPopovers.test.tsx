@@ -190,7 +190,7 @@ describe('TokenUsagePopover Component', () => {
     expect(html).toContain('6,617,664 tok');
     expect(html).toContain('Output');
     expect(html).toContain('14,876 tok');
-    expect(html).toContain('Cumulative');
+    expect(html).not.toContain('Cumulative');
   });
 
   it('renders cumulative totals where uncached + cached + output = total', () => {
@@ -296,5 +296,85 @@ describe('ContextGauge Component UI Invariants', () => {
       turnCount: 29,
     });
     expect(useDrawerStore.getState().streamedTurnTokens['CVH-073']).toBe(0);
+  });
+
+  it('adds live streaming thoughts to thoughtTokens and totalUsedTokens without shrinking messageTokens', () => {
+    // Settled state at turn start: 2200 thought chars (1000 tokens) already in inputTokens (70000)
+    const baseTelemetry = {
+      inputTokens: 70000,
+      outputTokens: 0,
+      cacheReadTokens: 65000,
+      cacheCreationTokens: 0,
+      cacheHitRate: 93,
+      systemTokens: 3000,
+      toolTokens: 2000,
+      settledThoughtChars: 2200,
+    };
+
+    const atStart = computeTokenBreakdown({
+      taskId: 'CVH-LIVE-THOUGHT',
+      telemetry: baseTelemetry,
+      textChars: 10000,
+      thoughtChars: 2200,
+      thoughtsLen: 1,
+      outputsLen: 1,
+      tools: [],
+      feedLen: 2,
+    });
+    expect(atStart.thoughtTokens).toBe(1000);
+    expect(atStart.messageTokens).toBe(64000);
+    expect(atStart.totalUsedTokens).toBe(70000);
+
+    // Model streams +4400 more thought chars (+2000 tokens) in the current turn
+    const whileStreaming = computeTokenBreakdown({
+      taskId: 'CVH-LIVE-THOUGHT',
+      telemetry: baseTelemetry,
+      textChars: 10000,
+      thoughtChars: 6600,
+      thoughtsLen: 2,
+      outputsLen: 1,
+      tools: [],
+      feedLen: 3,
+    });
+    expect(whileStreaming.messageTokens).toBe(64000);
+    expect(whileStreaming.thoughtTokens).toBe(3000);
+    expect(whileStreaming.totalUsedTokens).toBe(72000);
+  });
+
+  it('snapshots settledThoughtChars on updateTelemetry and excludes thoughts from messageTokens when telemetry is undefined', () => {
+    useDrawerStore.setState({
+      streamEntries: {
+        'CVH-SNAP': {
+          thoughts: [{ id: 't1', timestamp: '12:00:00', type: 'thought', content: 'a'.repeat(2200) }],
+          outputs: [],
+        },
+      },
+    });
+    useDrawerStore.getState().updateTelemetry('CVH-SNAP', {
+      inputTokens: 10000,
+      systemTokens: 1000,
+      toolTokens: 2000,
+    });
+    expect(useDrawerStore.getState().taskTelemetry['CVH-SNAP'].settledThoughtChars).toBe(2200);
+
+    // Partial update without inputTokens preserves settledThoughtChars
+    useDrawerStore.getState().updateTelemetry('CVH-SNAP', { tps: 50 });
+    expect(useDrawerStore.getState().taskTelemetry['CVH-SNAP'].settledThoughtChars).toBe(2200);
+
+    // Reopened project (telemetry undefined, persisted tokenOverride) keeps thoughts out of messageTokens
+    const reopened = computeTokenBreakdown({
+      taskId: 'CVH-REOPENED',
+      telemetry: undefined,
+      tokenOverride: 10000,
+      textChars: 0,
+      thoughtChars: 2200,
+      thoughtsLen: 0,
+      outputsLen: 0,
+      tools: [],
+      feedLen: 2,
+    });
+    expect(reopened.thoughtTokens).toBe(1000);
+    expect(reopened.systemPromptTokens + reopened.toolDefTokens + reopened.thoughtTokens + reopened.messageTokens).toBe(10000);
+    expect(reopened.messageTokens).toBe(10000 - reopened.systemPromptTokens - reopened.toolDefTokens - 1000);
   });
 });

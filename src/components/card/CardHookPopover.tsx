@@ -1,6 +1,7 @@
 import React from 'react';
 import { Ban, Check, X, Loader2, Terminal } from 'lucide-react';
 import type { HookExecutionState } from '../../types';
+import { openExternalUrl } from '../../lib/openUrl';
 
 function renderLogWithLinks(text: string): React.ReactNode {
   const parts = text.split(/(https?:\/\/[^\s<>"{}|\\^`[\]]+)/g);
@@ -11,8 +12,12 @@ function renderLogWithLinks(text: string): React.ReactNode {
         href={part}
         target="_blank"
         rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        className="text-sky-400 hover:text-sky-300 underline break-all"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          void openExternalUrl(part);
+        }}
+        className="text-sky-400 hover:text-sky-300 underline break-all cursor-pointer"
       >
         {part}
       </a>

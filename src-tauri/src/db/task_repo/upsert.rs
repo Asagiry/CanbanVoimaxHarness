@@ -15,6 +15,7 @@ fn upsert_task_in_tx(tx: &Transaction<'_>, task: &Task) -> Result<(), String> {
     let hook_states_json = serialize_opt_json(task.hook_states.as_ref(), "hook_states", &task.id)?;
     let stage_durations_json = serialize_opt_json(task.stage_durations.as_ref(), "stage_durations", &task.id)?;
     let skip_wt = if task.skip_worktree.unwrap_or(false) { 1i64 } else { 0i64 };
+    let collapsed_val = if task.collapsed.unwrap_or(false) { 1i64 } else { 0i64 };
     let cur_tokens = task.current_tokens.map(|v| v as i64);
     let sub_idx = task.subtask_index.map(|v| v as i64);
     let pos_val = task.position.unwrap_or(0.0);
@@ -25,8 +26,8 @@ fn upsert_task_in_tx(tx: &Transaction<'_>, task: &Task) -> Result<(), String> {
             custom_flow, status, model, provider_id, reasoning_effort, parent_id, subtask_index, waiting_for_subtask_id,
             handover_summary, cover_image, priority, current_tokens, skip_worktree,
             created_at, updated_at, completed_at, attachments, tags, position, hook_states,
-            stage_entered_at, stage_durations, total_elapsed, base_branch
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?30, ?31, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, COALESCE(?29, 0), ?32)
+            stage_entered_at, stage_durations, total_elapsed, base_branch, collapsed
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?30, ?31, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, COALESCE(?29, 0), ?32, ?33)
         ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             description = excluded.description,
@@ -57,7 +58,8 @@ fn upsert_task_in_tx(tx: &Transaction<'_>, task: &Task) -> Result<(), String> {
             hook_states = excluded.hook_states,
             stage_entered_at = COALESCE(excluded.stage_entered_at, tasks.stage_entered_at, excluded.created_at),
             stage_durations = COALESCE(excluded.stage_durations, tasks.stage_durations),
-            total_elapsed = COALESCE(excluded.total_elapsed, tasks.total_elapsed)",
+            total_elapsed = COALESCE(excluded.total_elapsed, tasks.total_elapsed),
+            collapsed = excluded.collapsed",
         params![
             task.id,
             task.title,
@@ -91,6 +93,7 @@ fn upsert_task_in_tx(tx: &Transaction<'_>, task: &Task) -> Result<(), String> {
             task.provider_id,
             task.reasoning_effort,
             task.base_branch,
+            collapsed_val,
         ],
     )
     .map_err(|e| format!("Failed to upsert task {}: {}", task.id, e))?;

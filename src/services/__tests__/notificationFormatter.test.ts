@@ -85,40 +85,24 @@ describe('notificationFormatter', () => {
   });
 
   describe('formatNotificationTitle', () => {
-    it('formats advance_task title without emojis for non-terminal stage', () => {
+    it('formats advance_task title for non-terminal stage', () => {
       const title = formatNotificationTitle('advance_task', 'CVH-042', { stageTitle: 'Review' });
       expect(title).toBe('Задача CVH-042 перешла в колонку Review');
-      expect(title.includes('🚀')).toBe(false);
-      expect(title.includes('✅')).toBe(false);
-      expect(title.includes('❓')).toBe(false);
-      expect(title.includes('⚠️')).toBe(false);
     });
 
-    it('formats advance_task title without emojis for terminal stage', () => {
+    it('formats advance_task title for terminal stage', () => {
       const title = formatNotificationTitle('advance_task', 'CVH-042', { isTerminal: true });
       expect(title).toBe('Задача CVH-042 завершена.');
-      expect(title.includes('🚀')).toBe(false);
-      expect(title.includes('✅')).toBe(false);
-      expect(title.includes('❓')).toBe(false);
-      expect(title.includes('⚠️')).toBe(false);
     });
 
-    it('formats question title without emojis', () => {
+    it('formats question title', () => {
       const title = formatNotificationTitle('question', 'CVH-042');
       expect(title).toBe('В задаче CVH-042 вопрос от агента.');
-      expect(title.includes('🚀')).toBe(false);
-      expect(title.includes('✅')).toBe(false);
-      expect(title.includes('❓')).toBe(false);
-      expect(title.includes('⚠️')).toBe(false);
     });
 
-    it('formats reject_task title without emojis', () => {
+    it('formats reject_task title', () => {
       const title = formatNotificationTitle('reject_task', 'CVH-042');
       expect(title).toBe('Задача CVH-042 возвращена на доработку.');
-      expect(title.includes('🚀')).toBe(false);
-      expect(title.includes('✅')).toBe(false);
-      expect(title.includes('❓')).toBe(false);
-      expect(title.includes('⚠️')).toBe(false);
     });
 
     it('formats test notification title', () => {

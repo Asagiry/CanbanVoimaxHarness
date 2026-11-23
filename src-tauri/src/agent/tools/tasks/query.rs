@@ -93,7 +93,26 @@ pub async fn execute_get_task_history(
     let maybe_task = crate::db::db_get_task(repo_root, target_task_id)
         .map_err(|e| anyhow::anyhow!("Database error loading task '{}': {}", target_task_id, e))?;
 
-    let task = maybe_task.ok_or_else(|| anyhow::anyhow!("Task '{}' not found", target_task_id))?;
+    let task = match maybe_task {
+        Some(t) => t,
+        None => {
+            let needle = target_task_id.trim().to_lowercase();
+            let all_tasks = crate::db::db_get_all_tasks(repo_root)
+                .map_err(|e| anyhow::anyhow!("Database error listing tasks for '{}': {}", target_task_id, e))?;
+            all_tasks
+                .iter()
+                .filter(|t| t.title.trim().to_lowercase() == needle)
+                .min_by_key(|t| (t.parent_id.is_some(), std::cmp::Reverse(t.updated_at)))
+                .or_else(|| {
+                    all_tasks
+                        .iter()
+                        .filter(|t| !needle.is_empty() && t.title.to_lowercase().contains(&needle))
+                        .min_by_key(|t| (t.parent_id.is_some(), std::cmp::Reverse(t.updated_at)))
+                })
+                .cloned()
+                .ok_or_else(|| anyhow::anyhow!("Task '{}' not found", target_task_id))?
+        }
+    };
     let items = crate::db::load_dialog_items(repo_root, &task.id)
         .unwrap_or_default();
 

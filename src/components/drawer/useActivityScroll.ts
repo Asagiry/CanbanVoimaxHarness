@@ -77,6 +77,7 @@ export function useActivityScroll(displayActivities: DrawerActivityItem[], taskI
   const [showNewButton, setShowNewButton] = useState(false);
   const isFirstBatchRef = useRef(true);
   const nearBottomRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const toggleOutput = (id: string) => {
@@ -123,6 +124,7 @@ export function useActivityScroll(displayActivities: DrawerActivityItem[], taskI
     const el = scrollRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
     }
     nearBottomRef.current = true;
     setShowNewButton(false);
@@ -131,8 +133,10 @@ export function useActivityScroll(displayActivities: DrawerActivityItem[], taskI
   const handleFeedScroll = () => {
     const el = scrollRef.current;
     if (!el) return;
+    const scrolledUp = el.scrollTop < lastScrollTopRef.current;
+    lastScrollTopRef.current = el.scrollTop;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
-    nearBottomRef.current = nearBottom;
+    nearBottomRef.current = scrolledUp ? false : nearBottom;
     if (nearBottom) {
       setShowNewButton(false);
     }
@@ -145,21 +149,24 @@ export function useActivityScroll(displayActivities: DrawerActivityItem[], taskI
     setShowNewButton(false);
     isFirstBatchRef.current = true;
     nearBottomRef.current = true;
+    lastScrollTopRef.current = 0;
   }, [taskId]);
 
   // Smart auto-scroll: down only if user is already near bottom or initial batch
   useEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || displayActivities.length === 0) return;
     if (isFirstBatchRef.current) {
       isFirstBatchRef.current = false;
       el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
       nearBottomRef.current = true;
       setShowNewButton(false);
       return;
     }
     if (nearBottomRef.current) {
       el.scrollTop = el.scrollHeight;
+      lastScrollTopRef.current = el.scrollTop;
       setShowNewButton(false);
     } else {
       setShowNewButton(true);
@@ -175,6 +182,7 @@ export function useActivityScroll(displayActivities: DrawerActivityItem[], taskI
     const ro = new ResizeObserver(() => {
       if (nearBottomRef.current) {
         el.scrollTop = el.scrollHeight;
+        lastScrollTopRef.current = el.scrollTop;
       }
     });
     ro.observe(contentEl);

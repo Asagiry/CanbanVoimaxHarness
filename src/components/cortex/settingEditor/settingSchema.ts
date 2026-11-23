@@ -84,7 +84,7 @@ export function parseSettingJson(raw: string): { parsed: ParsedSetting; error: s
 
     const rawCw = obj.contextWindow ?? obj.context_window;
     const contextWindow =
-      typeof rawCw === 'number' && !isNaN(rawCw) && rawCw > 0 ? Math.round(rawCw) : 200000;
+      typeof rawCw === 'number' && !isNaN(rawCw) && rawCw > 0 ? Math.round(rawCw) : 128000;
 
     const rawMt = obj.maxTokens ?? obj.max_tokens;
     const maxTokens =
@@ -141,7 +141,7 @@ export function parseSettingJson(raw: string): { parsed: ParsedSetting; error: s
       parsed: {
         model: 'inherit',
         reasoningEffort: 'off',
-        contextWindow: 200000,
+        contextWindow: 128000,
         maxTokens: 8192,
         hasAllowedTools: false,
         allowedToolsKey: undefined,

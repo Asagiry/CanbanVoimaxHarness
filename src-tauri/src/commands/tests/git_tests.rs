@@ -31,45 +31,6 @@ use std::path::PathBuf;
     }
 
 
-    #[tokio::test]
-    async fn test_scaffold_backlog_hook_with_and_without_git() {
-        // Scaffold creates clean minimal pipeline with empty hooks (pure script governance)
-        let with_git =
-            PathBuf::from("target").join(format!("cvh_scaffold_git_{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(with_git.join(".git")).await.expect("git dir");
-        crate::config::scaffold_cvh_project(&with_git).await.expect("scaffold");
-        let raw = tokio::fs::read_to_string(with_git.join(".cvh").join("boards.json"))
-            .await
-            .expect("read boards");
-        let boards: crate::config::BoardsConfig =
-            serde_json::from_str(&raw).expect("parse boards");
-        let backlog = boards.boards[0].stages.iter().find(|c| c.id == "backlog").expect("backlog");
-        assert!(backlog.hooks.is_empty());
-
-        // Repeated scaffold preserves existing boards.json
-        crate::config::scaffold_cvh_project(&with_git).await.expect("rescaffold");
-        let raw2 = tokio::fs::read_to_string(with_git.join(".cvh").join("boards.json"))
-            .await
-            .expect("reread");
-        assert_eq!(raw, raw2);
-
-        // Without .git -> hooks empty
-        let no_git =
-            PathBuf::from("target").join(format!("cvh_scaffold_nogit_{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(&no_git).await.expect("plain dir");
-        crate::config::scaffold_cvh_project(&no_git).await.expect("scaffold");
-        let raw_n = tokio::fs::read_to_string(no_git.join(".cvh").join("boards.json"))
-            .await
-            .expect("read boards");
-        let boards_n: crate::config::BoardsConfig =
-            serde_json::from_str(&raw_n).expect("parse boards");
-        let backlog_n = boards_n.boards[0].stages.iter().find(|c| c.id == "backlog").expect("backlog");
-        assert!(backlog_n.hooks.is_empty());
-
-        let _ = tokio::fs::remove_dir_all(&with_git).await;
-        let _ = tokio::fs::remove_dir_all(&no_git).await;
-    }
-
     #[test]
     fn test_skip_worktree_flag_serialization_and_defaults() {
         // Deserialization with skipWorktree = true
@@ -161,6 +122,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[task]).await.expect("save task");
 
@@ -237,6 +199,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         // 3. Child subtask CVH-999.1 has NO worktree_path and NO branch
@@ -275,6 +238,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         save_tasks_to_disk(&tmp, &[parent, child]).await.expect("save tasks to disk");
@@ -349,6 +313,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         let child = Task {
             id: "CVH-888.1".to_string(),
@@ -385,6 +350,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         save_tasks_to_disk(&tmp, &[parent, child]).await.expect("save tasks");
@@ -452,6 +418,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&tmp, &[task]).await.expect("initial save");
 
@@ -493,6 +460,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         internal_save_tasks(&tmp, vec![client_task], Some(&state.tasks)).await.expect("internal_save_tasks");

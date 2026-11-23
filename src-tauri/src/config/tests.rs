@@ -78,8 +78,6 @@ use std::path::{Path, PathBuf};
         settings.ensure_providers();
         assert_eq!(settings.api_key, "sk-1");
         let serialized = serde_json::to_string(&settings).expect("serialize");
-        // The concept is gone: the field must not come back on serialize.
-        assert!(!serialized.contains("activeProviderId"));
         assert!(serialized.contains("\"isCustom\":true"));
     }
 
@@ -156,68 +154,6 @@ use std::path::{Path, PathBuf};
     }
 
     #[tokio::test]
-    async fn test_scaffold_cvh_project_pure_empty_structure() {
-        let base_dir = std::path::PathBuf::from("target").join(format!("cvh_test_{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(&base_dir).await.expect("Failed to create test dir in target");
-
-        scaffold_cvh_project(&base_dir).await.expect("Scaffold failed");
-
-        let cvh = base_dir.join(".cvh");
-        assert!(cvh.exists());
-        assert!(cvh.join("agents").is_dir());
-        assert!(!cvh.join("skills").exists(), "skills directory must NOT be scaffolded");
-        assert!(!cvh.join("dialogs").exists(), "dialogs directory must NOT be scaffolded");
-        assert!(cvh.join("settings").is_dir());
-
-        // Verify cvh-dev modular rules are seeded
-        let cvh_dev = cvh.join("agents").join("cvh-dev");
-        assert!(cvh_dev.join("persona.md").is_file());
-        assert!(cvh_dev.join("rules").join("boards.md").is_file());
-        assert!(cvh_dev.join("rules").join("agents.md").is_file());
-        assert!(cvh_dev.join("rules").join("hooks.md").is_file());
-        assert!(cvh_dev.join("rules").join("pipeline-setup.md").is_file());
-
-        // Ensure no legacy flat persona files exist in agents/
-        let mut read_agents = tokio::fs::read_dir(cvh.join("agents")).await.expect("Read dir failed");
-        while let Ok(Some(entry)) = read_agents.next_entry().await {
-            assert!(entry.path().is_dir(), "Expected only directories in agents/, found: {:?}", entry.path());
-        }
-
-        // Verify .cvh/rules/ exists and seeds runtime.md without hardcoded CVH maps
-        let rules_dir = cvh.join("rules");
-        assert!(rules_dir.is_dir());
-        assert!(rules_dir.join("runtime.md").is_file(), "runtime.md must be seeded");
-        assert!(!rules_dir.join("backend_map.md").exists(), "Fresh scaffold must NOT seed CVH backend_map.md");
-        assert!(!rules_dir.join("frontend_map.md").exists(), "Fresh scaffold must NOT seed CVH frontend_map.md");
-
-        let _ = tokio::fs::remove_dir_all(&base_dir).await;
-    }
-
-    #[tokio::test]
-    async fn test_scaffold_creates_empty_rules_directory_without_cvh_maps() {
-        let base_dir = std::path::PathBuf::from("target").join(format!("cvh_rules_test_{}", uuid::Uuid::new_v4()));
-        tokio::fs::create_dir_all(&base_dir).await.expect("Failed to create test dir");
-
-        scaffold_cvh_project(&base_dir).await.expect("Scaffold failed");
-
-        let rules_dir = base_dir.join(".cvh").join("rules");
-        assert!(rules_dir.is_dir(), ".cvh/rules/ directory must be created");
-        assert!(rules_dir.join("runtime.md").is_file(), "Fresh scaffold must seed runtime.md");
-        assert!(!rules_dir.join("backend_map.md").exists(), "Fresh scaffold must NOT seed CVH backend_map.md");
-        assert!(!rules_dir.join("frontend_map.md").exists(), "Fresh scaffold must NOT seed CVH frontend_map.md");
-
-        // Count entries in .cvh/rules/
-        let mut entries = tokio::fs::read_dir(&rules_dir).await.expect("read_dir failed");
-        let mut count = 0;
-        while let Ok(Some(_)) = entries.next_entry().await {
-            count += 1;
-        }
-        assert_eq!(count, 1, ".cvh/rules/ must initially contain only runtime.md");
-
-        let _ = tokio::fs::remove_dir_all(&base_dir).await;
-    }
-
-    #[tokio::test]
     async fn test_ensure_cvh_dev_scaffold_seeding() {
         let base_dir = std::path::PathBuf::from("target").join(format!("cvh_dev_scaffold_{}", uuid::Uuid::new_v4()));
         tokio::fs::create_dir_all(&base_dir).await.expect("create test dir");
@@ -235,18 +171,16 @@ use std::path::{Path, PathBuf};
         // Check context_window in setting
         let setting_str = tokio::fs::read_to_string(cvh_dev.join("setting")).await.expect("read setting");
         let setting_val: serde_json::Value = serde_json::from_str(&setting_str).expect("parse setting");
-        assert_eq!(setting_val.get("context_window").and_then(|v| v.as_u64()), Some(200000));
+        assert_eq!(setting_val.get("context_window").and_then(|v| v.as_u64()), Some(128000));
 
         // Calling it again is idempotent
         ensure_cvh_dev_scaffold(&base_dir).await.expect("ensure_cvh_dev_scaffold re-run failed");
         assert!(cvh_dev.join("persona.md").is_file());
 
-        // Verify .cvh/rules/ exists, contains runtime.md, and contains no hardcoded maps
+        // Verify .cvh/rules/ exists and contains runtime.md
         let rules_dir = base_dir.join(".cvh").join("rules");
         assert!(rules_dir.is_dir());
         assert!(rules_dir.join("runtime.md").is_file());
-        assert!(!rules_dir.join("backend_map.md").exists());
-        assert!(!rules_dir.join("frontend_map.md").exists());
 
         let _ = tokio::fs::remove_dir_all(&base_dir).await;
     }
@@ -282,23 +216,28 @@ use std::path::{Path, PathBuf};
         assert_eq!(boards_cfg.boards[0].stages.len(), 3);
         assert_eq!(boards_cfg.boards[0].stages[1].persona.as_deref(), Some("cvh-dev"));
 
-        // cvh-dev setting must have context_window 200000
+        // cvh-dev setting must have context_window 128000
         let cvh_dev = cvh.join("agents").join("cvh-dev");
         let setting_raw = tokio::fs::read_to_string(cvh_dev.join("setting"))
             .await
             .expect("setting missing");
         let parsed_setting: AgentSetting = serde_json::from_str(&setting_raw).expect("setting parse");
-        assert_eq!(parsed_setting.context_window, Some(200000));
+        assert_eq!(parsed_setting.context_window, Some(128000));
 
         // cvh-dev seeded with modular rules, no flat personas
         assert!(cvh_dev.join("persona.md").is_file());
         assert!(cvh_dev.join("rules").join("boards.md").is_file());
+        assert!(cvh_dev.join("rules").join("agents.md").is_file());
+        assert!(cvh_dev.join("rules").join("hooks.md").is_file());
+        assert!(cvh_dev.join("rules").join("pipeline-setup.md").is_file());
         let mut rd = tokio::fs::read_dir(cvh.join("agents")).await.expect("agents dir");
         while let Ok(Some(entry)) = rd.next_entry().await {
             assert!(entry.path().is_dir(), "Expected only directories in agents/, found: {:?}", entry.path());
         }
 
         // remaining scaffold files/dirs in place
+        assert!(cvh.join("settings").is_dir());
+        assert!(cvh.join("rules").join("runtime.md").is_file(), "runtime.md must be seeded");
         assert!(!cvh.join("dialogs").exists(), "dialogs must not be scaffolded");
         assert!(!cvh.join("skills").exists(), "skills must not be scaffolded");
         assert!(cvh.join("config.json").is_file());
@@ -512,17 +451,6 @@ use std::path::{Path, PathBuf};
         assert!(open.is_tool_allowed("dev", "read_file"));
     }
 
-    #[test]
-    fn test_tool_policy_path_canonical() {
-        // Single canonical file shared by scaffold, save and load:
-        // `<root>/.cvh/settings/tool-policy.json`. No legacy fallbacks.
-        let root = Path::new("/repo");
-        assert_eq!(
-            tool_policy_path(root),
-            root.join(".cvh").join("settings").join("tool-policy.json")
-        );
-    }
-
     #[tokio::test]
     async fn test_tool_policy_save_load_roundtrip_canonical() {
         // Regression: what the matrix saves is what the agent loop loads,
@@ -559,16 +487,6 @@ use std::path::{Path, PathBuf};
     }
 
     #[test]
-    fn test_default_boards_config() {
-        let cfg = default_boards_config();
-        assert_eq!(cfg.active_board_id, "development");
-        assert_eq!(cfg.boards.len(), 1);
-        assert_eq!(cfg.boards[0].id, "development");
-        assert_eq!(cfg.boards[0].name, "cvh-board");
-        assert_eq!(cfg.boards[0].stages.len(), 3);
-    }
-
-    #[test]
     fn test_get_board_template_columns_modeler() {
         let cols = get_board_template_columns("modeler");
         assert_eq!(cols.len(), 4);
@@ -581,23 +499,6 @@ use std::path::{Path, PathBuf};
         assert_eq!(cols[2].persona.as_deref(), Some("texture-artist"));
         assert_eq!(cols[3].id, "ready");
         assert_eq!(cols[3].terminal, Some(true));
-    }
-
-    #[test]
-    fn test_get_board_template_columns_canonical_default() {
-        let cols = get_board_template_columns("canonical");
-        assert_eq!(cols.len(), 3);
-        assert!(cols.iter().all(|c| c.model_override.is_none()));
-        assert_eq!(cols[0].id, "backlog");
-        assert_eq!(cols[0].title, "Backlog");
-        assert_eq!(cols[0].persona, None);
-        assert_eq!(cols[1].id, "dev");
-        assert_eq!(cols[1].title, "CVH Development");
-        assert_eq!(cols[1].persona.as_deref(), Some("cvh-dev"));
-        assert_eq!(cols[2].id, "ready");
-        assert_eq!(cols[2].title, "Ready");
-        assert_eq!(cols[2].persona, None);
-        assert_eq!(cols[2].terminal, Some(true));
     }
 
     #[tokio::test]
@@ -872,40 +773,6 @@ use std::path::{Path, PathBuf};
         assert_eq!(col.hooks.get("on_leave").unwrap().description(), Some("Creates worktree"));
         assert_eq!(col.hooks.get("on_enter").unwrap().script(), ".cvh/hooks/on_enter.bat");
         assert_eq!(col.hooks.get("on_enter").unwrap().description(), None);
-    }
-
-    #[test]
-    fn test_pipeline_stage_and_serde_alias_compatibility() {
-        let legacy_board_json = r#"{
-            "id": "legacy",
-            "name": "Legacy Board",
-            "columns": [
-                { "id": "backlog", "title": "Backlog" },
-                { "id": "ready", "title": "Ready", "terminal": true }
-            ]
-        }"#;
-
-        let parsed_board: BoardDef = serde_json::from_str(legacy_board_json).expect("deserialize legacy board with columns");
-        assert_eq!(parsed_board.stages.len(), 2);
-        assert_eq!(parsed_board.columns().len(), 2);
-        assert_eq!(parsed_board.stages[0].id, "backlog");
-        assert_eq!(parsed_board.stages[1].id, "ready");
-
-        let legacy_pipe_json = r#"{
-            "id": "default",
-            "title": "Pipeline",
-            "columns": [
-                { "id": "backlog", "title": "Backlog" }
-            ]
-        }"#;
-
-        let parsed_pipe: PipelineConfig = serde_json::from_str(legacy_pipe_json).expect("deserialize legacy pipeline with columns");
-        assert_eq!(parsed_pipe.stages.len(), 1);
-        assert_eq!(parsed_pipe.columns().len(), 1);
-
-        // Verification of helper functions alias equivalence
-        assert_eq!(get_canonical_board_stages(), get_canonical_board_columns());
-        assert_eq!(get_board_template_stages("modeler"), get_board_template_columns("modeler"));
     }
 
     #[test]

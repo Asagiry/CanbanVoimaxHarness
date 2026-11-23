@@ -258,8 +258,7 @@
 }
 
 .activity-card-cv {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 120px;
+  overflow-anchor: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

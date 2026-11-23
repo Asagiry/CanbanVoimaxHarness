@@ -16,6 +16,7 @@ pub async fn update_task(
     description: Option<String>,
     status: Option<String>,
     verdict: Option<String>,
+    collapsed: Option<bool>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Task, String> {
@@ -69,7 +70,18 @@ pub async fn update_task(
     if let Some(d) = description {
         task.description = d;
     }
+    let mut collapsed_set = false;
+    if let Some(c) = collapsed {
+        task.collapsed = Some(c);
+        collapsed_set = true;
+    }
     if let Some(s) = status {
+        if s != "done" {
+            task.completed_at = None;
+            if !collapsed_set {
+                task.collapsed = Some(false);
+            }
+        }
         task.status = Some(s);
     }
     if let Some(v) = verdict {

@@ -33,9 +33,8 @@ export interface ThoughtStreamCardProps {
 }
 
 /**
- * Collapsible Live Thinking Card with Streaming Typewriter Effect
- * Smooth progressive character-by-character rendering for real-time thinking.
- * Instant 100% rendering without typing or cursor for historical/completed thoughts.
+ * Collapsible Live Thinking Card
+ * Real-time streaming rendering for active thinking and instant rendering for historical/completed thoughts.
  */
 export const ThoughtStreamCard = memo(function ThoughtStreamCard({
   activity,
@@ -83,17 +82,6 @@ export const ThoughtStreamCard = memo(function ThoughtStreamCard({
     isLive === false ||
     (isLive === undefined && effectiveThought?.durationMs !== undefined && effectiveThought.durationMs > 0);
 
-  // Typewriter state:
-  // If finished/historical, show 100% immediately (displayedLength = fullText.length)
-  // If live and actively streaming in real-time, initialize smoothly
-  const [displayedLength, setDisplayedLength] = useState<number>(() => {
-    if (isFinished) return fullText.length;
-    return fullText.length > 50 ? Math.max(0, fullText.length - 20) : 0;
-  });
-
-  const fullTextRef = useRef(fullText);
-  fullTextRef.current = fullText;
-
   // Live timer tick ONLY during active streaming
   const [, setTimerTick] = useState(0);
   useEffect(() => {
@@ -103,54 +91,6 @@ export const ThoughtStreamCard = memo(function ThoughtStreamCard({
     }, 100);
     return () => clearInterval(interval);
   }, [isFinished, blockStart]);
-
-  // Streaming typewriter animation loop (ONLY for active streaming thought)
-  useEffect(() => {
-    if (isFinished) {
-      setDisplayedLength(fullText.length);
-      return;
-    }
-
-    if (displayedLength >= fullText.length) {
-      return;
-    }
-
-    let animationFrameId: number;
-    let lastTime = performance.now();
-
-    const tick = (now: number) => {
-      const elapsed = now - lastTime;
-      // Step roughly every 16ms (60 FPS)
-      if (elapsed >= 16) {
-        lastTime = now;
-        setDisplayedLength((prev) => {
-          const currentTarget = fullTextRef.current.length;
-          const remaining = currentTarget - prev;
-          if (remaining <= 0) return currentTarget;
-
-          // Smooth typewriter step: 1-3 chars per frame
-          let step = 1;
-          if (remaining > 30) {
-            step = 3;
-          } else if (remaining > 10) {
-            step = 2;
-          } else {
-            step = 1;
-          }
-
-          return Math.min(prev + step, currentTarget);
-        });
-      }
-      animationFrameId = requestAnimationFrame(tick);
-    };
-
-    animationFrameId = requestAnimationFrame(tick);
-    return () => {
-      if (animationFrameId) {
-        cancelAnimationFrame(animationFrameId);
-      }
-    };
-  }, [fullText.length, isFinished, displayedLength]);
 
   // Timer calculation: live block duration or final frozen duration
   const effectiveDurationMs = durationMs ?? effectiveThought?.durationMs;
@@ -176,8 +116,8 @@ export const ThoughtStreamCard = memo(function ThoughtStreamCard({
     }, 1500);
   };
 
-  const visibleText = (isFinished ? fullText : fullText.slice(0, displayedLength)).trimStart().trimEnd();
-  const isTyping = !isFinished && displayedLength < fullText.length;
+  const visibleText = fullText.trimStart().trimEnd();
+  const isTyping = !isFinished;
 
   // Auto-scroll to bottom during live streaming unless user intentionally scrolled up
   useEffect(() => {

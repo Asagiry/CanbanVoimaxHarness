@@ -4,9 +4,11 @@ export interface ContextPopoverProps {
   maxTokensK: number;
   systemPct: number;
   toolPct: number;
+  thoughtPct?: number;
   msgPct: number;
   systemPromptTokens: number;
   toolDefTokens: number;
+  thoughtTokens?: number;
   messageTokens: number;
   isEstimate?: boolean;
   isCompacting: boolean;
@@ -20,9 +22,11 @@ export function ContextPopover({
   maxTokensK,
   systemPct,
   toolPct,
+  thoughtPct = 0,
   msgPct,
   systemPromptTokens,
   toolDefTokens,
+  thoughtTokens = 0,
   messageTokens,
   isEstimate,
   isCompacting,
@@ -62,6 +66,13 @@ export function ContextPopover({
               title={`Tool definitions: ~${toolDefTokens.toLocaleString('ru-RU')}`}
             />
           )}
+          {thoughtTokens > 0 && (
+            <div
+              style={{ width: `${thoughtPct}%` }}
+              className="h-full bg-[#8b5cf6] transition-all duration-200"
+              title={`Thinking: ~${thoughtTokens.toLocaleString('ru-RU')}`}
+            />
+          )}
           {messageTokens > 0 && (
             <div
               style={{ width: `${msgPct}%` }}
@@ -90,6 +101,16 @@ export function ContextPopover({
             </div>
             <span className="font-mono text-xs text-[#171717] dark:text-[#f4f4f5] tabular-nums">
               ~{toolDefTokens.toLocaleString('ru-RU')}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#8b5cf6] shrink-0" />
+              <span className="text-[#666666] dark:text-[#71717a]">Размышления</span>
+            </div>
+            <span className="font-mono text-xs text-[#171717] dark:text-[#f4f4f5] tabular-nums">
+              ~{thoughtTokens.toLocaleString('ru-RU')}
             </span>
           </div>
 

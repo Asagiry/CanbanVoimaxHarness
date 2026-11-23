@@ -20,6 +20,9 @@ export interface EffortSelectorProps {
 }
 
 export function resolveEffort(taskEffort?: string | null, personaEffort?: string | null): ReasoningEffort {
+  if (typeof taskEffort === 'string' && taskEffort.trim().toLowerCase() === 'off') {
+    return 'off';
+  }
   return normalizeReasoningEffort(taskEffort) ?? normalizeReasoningEffort(personaEffort) ?? 'off';
 }
 

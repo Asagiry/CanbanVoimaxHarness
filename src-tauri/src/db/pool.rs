@@ -205,6 +205,7 @@ pub fn init_db(root: &Path) -> Result<Connection, rusqlite::Error> {
                   hook_states TEXT,
                   stage_durations TEXT,
                   total_elapsed INTEGER NOT NULL DEFAULT 0,
+                  collapsed INTEGER DEFAULT 0,
                   FOREIGN KEY (parent_id) REFERENCES tasks(id) ON DELETE CASCADE
               );
               CREATE INDEX IF NOT EXISTS idx_tasks_stage ON tasks(stage_id);
@@ -269,6 +270,7 @@ pub fn init_db(root: &Path) -> Result<Connection, rusqlite::Error> {
         ensure_column_exists(&conn, "tasks", "provider_id", "ALTER TABLE tasks ADD COLUMN provider_id TEXT")?;
         ensure_column_exists(&conn, "tasks", "reasoning_effort", "ALTER TABLE tasks ADD COLUMN reasoning_effort TEXT")?;
         ensure_column_exists(&conn, "tasks", "base_branch", "ALTER TABLE tasks ADD COLUMN base_branch TEXT")?;
+        ensure_column_exists(&conn, "tasks", "collapsed", "ALTER TABLE tasks ADD COLUMN collapsed INTEGER DEFAULT 0")?;
         conn.execute("UPDATE tasks SET stage_entered_at = created_at WHERE stage_entered_at IS NULL", [])?;
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_stage_pos ON tasks(stage_id, position)", [])?;
 

@@ -15,6 +15,28 @@ use crate::agent::types::AgentEvent;
 use crate::config::{load_agent_setting, load_tool_policies};
 use crate::llm::{ChatMessage, LlmClient, OpenAIChatRequest, Role, StreamChunk, ToolDefinition};
 
+fn consume_external_abort_marker(repo_root: &std::path::Path, task_id: &str, abort_flag: &AtomicBool) {
+    let marker = crate::db::context_file_path(repo_root, task_id).with_extension("abort");
+    if marker.exists() {
+        let _ = std::fs::remove_file(&marker);
+        abort_flag.store(true, Ordering::SeqCst);
+    }
+}
+
+fn resolve_live_reasoning_effort(config: &AgentSessionConfig) -> Option<String> {
+    if let Ok(Some(task)) = crate::db::db_get_task(&config.repo_root, &config.task_id) {
+        if let Some(raw) = task.reasoning_effort.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            if raw.eq_ignore_ascii_case("off") {
+                return None;
+            }
+            if let Some(norm) = crate::config::normalize_reasoning_effort(Some(raw)) {
+                return Some(norm);
+            }
+        }
+    }
+    config.reasoning_effort.clone()
+}
+
 /// Executes the full ReAct loop for an agent session with deterministic prefix caching,
 /// zero-trust tool policy filtering, and state-preserving context compaction.
 pub async fn run_agent_loop<F>(
@@ -84,6 +106,7 @@ where
     let mut turn: usize = starting_turn;
     loop {
         turn += 1;
+        consume_external_abort_marker(&config.repo_root, &config.task_id, &abort_flag);
         if abort_flag.load(Ordering::SeqCst) {
             sync_context_state(&config.app_handle, &config.repo_root, &config.task_id, turn, &mut messages, &mut local_compaction_rev);
             event_sink(AgentEvent::Aborted);
@@ -202,7 +225,7 @@ where
             temperature: config.temperature,
             stream: true,
             tools: tools.clone(),
-            reasoning_effort: config.reasoning_effort.clone(),
+            reasoning_effort: resolve_live_reasoning_effort(&config),
             stream_options: Some(crate::llm::StreamOptions { include_usage: true }),
         };
 
@@ -282,6 +305,12 @@ where
         if let Some(err) = stream_res.error {
             bail!("LLM streaming error: {}", err);
         }
+        consume_external_abort_marker(&config.repo_root, &config.task_id, &abort_flag);
+        if abort_flag.load(Ordering::SeqCst) {
+            sync_context_state(&config.app_handle, &config.repo_root, &config.task_id, turn, &mut messages, &mut local_compaction_rev);
+            event_sink(AgentEvent::Aborted);
+            bail!("Agent execution aborted by external signal");
+        }
 
         if !stream_res.received_any_chunk && !abort_flag.load(Ordering::SeqCst) {
             let err_msg = format!(
@@ -311,7 +340,10 @@ where
         // If no tool calls, terminal response reached
         if turn_tool_calls.is_empty() {
             if !turn_content.is_empty() {
-                messages.push(ChatMessage::assistant(Some(turn_content.clone()), None));
+                messages.push(
+                    ChatMessage::assistant(Some(turn_content.clone()), None)
+                        .with_reasoning(Some(turn_thoughts.clone())),
+                );
             }
             crate::db::save_conversation_context(&config.repo_root, &config.task_id, turn, &messages, context_cursor, &abort_flag)
                 .await.map_err(anyhow::Error::msg)?;
@@ -393,10 +425,13 @@ where
         }
 
         // Append assistant turn message
-        messages.push(ChatMessage::assistant(
-            if turn_content.is_empty() { None } else { Some(turn_content) },
-            Some(turn_tool_calls.clone()),
-        ));
+        messages.push(
+            ChatMessage::assistant(
+                if turn_content.is_empty() { None } else { Some(turn_content) },
+                Some(turn_tool_calls.clone()),
+            )
+            .with_reasoning(Some(turn_thoughts)),
+        );
 
         // Execute turn tool calls via engine_tools
         let tool_outcome = execute_agent_turn_tools(

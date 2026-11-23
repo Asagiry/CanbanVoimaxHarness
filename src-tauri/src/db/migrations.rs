@@ -55,6 +55,7 @@ pub fn auto_migrate_if_needed(conn: &mut Connection, root: &Path) -> Result<(), 
                         let tags_json = t.tags.as_ref().and_then(|v| serde_json::to_string(v).ok());
                         let hook_states_json = t.hook_states.as_ref().and_then(|v| serde_json::to_string(v).ok());
                         let skip_wt = if t.skip_worktree.unwrap_or(false) { 1i64 } else { 0i64 };
+                        let collapsed_val = if t.collapsed.unwrap_or(false) { 1i64 } else { 0i64 };
                         let cur_tokens = t.current_tokens.map(|v| v as i64);
                         let sub_idx = t.subtask_index.map(|v| v as i64);
                         let pos_val = t.position.unwrap_or(0.0);
@@ -65,8 +66,8 @@ pub fn auto_migrate_if_needed(conn: &mut Connection, root: &Path) -> Result<(), 
                                 custom_flow, status, model, parent_id, subtask_index, waiting_for_subtask_id,
                                 handover_summary, cover_image, priority, current_tokens, skip_worktree,
                                 created_at, updated_at, completed_at, attachments, tags, position, hook_states,
-                                stage_entered_at
-                            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27)",
+                                stage_entered_at, collapsed
+                            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28)",
                             params![
                                 t.id,
                                 t.title,
@@ -95,6 +96,7 @@ pub fn auto_migrate_if_needed(conn: &mut Connection, root: &Path) -> Result<(), 
                                 pos_val,
                                 hook_states_json,
                                 t.stage_entered_at.unwrap_or(t.created_at),
+                                collapsed_val,
                             ],
                         )?;
 

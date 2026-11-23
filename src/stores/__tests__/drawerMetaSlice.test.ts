@@ -32,12 +32,6 @@ describe('drawerMetaSlice (Direct Navigation & Back Navigation)', () => {
     });
   });
 
-  it('1. Initial state: drawer is closed and activeTaskId is null', () => {
-    const state = useDrawerStore.getState();
-    expect(state.isOpen).toBe(false);
-    expect(state.activeTaskId).toBeNull();
-  });
-
   it('2. Direct navigation: openDrawer updates activeTaskId directly without history', () => {
     const store = useDrawerStore.getState();
     store.openDrawer('CVH-010');

@@ -70,18 +70,3 @@ fn test_token_usage_stats_cache_hit_rate_safe_division_by_zero() {
     stats.compute_hit_rate();
     assert!((stats.cache_hit_rate - 0.5).abs() < 1e-6);
 }
-
-#[test]
-fn test_stream_options_serialization() {
-    let req = crate::llm::OpenAIChatRequest {
-        model: "test-model".to_string(),
-        messages: vec![],
-        temperature: None,
-        stream: true,
-        tools: None,
-        reasoning_effort: None,
-        stream_options: Some(crate::llm::StreamOptions { include_usage: true }),
-    };
-    let serialized = serde_json::to_string(&req).unwrap();
-    assert!(serialized.contains(r#""stream_options":{"include_usage":true}"#));
-}

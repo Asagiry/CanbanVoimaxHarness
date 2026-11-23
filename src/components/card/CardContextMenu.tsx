@@ -27,8 +27,9 @@ export const CardContextMenu = memo(function CardContextMenu({
   const pos = useContextMenuPosition({ x, y, menuRef, onClose, defaultWidth: MENU_WIDTH, viewportMargin: VIEWPORT_MARGIN });
   const columns = useBoardStore(useShallow((s) => s.columns));
   const openDrawer = useDrawerStore((s) => s.openDrawer);
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [moveError, setMoveError] = useState<string | null>(null);
+  const terminalCol = columns.find((c) => c.terminal || c.id === 'ready' || c.id === 'done');
 
   const handleOpen = () => {
     openDrawer(task.id);
@@ -45,14 +46,18 @@ export const CardContextMenu = memo(function CardContextMenu({
     await useBoardStore.getState().createSubtask(task.id);
   };
 
-  const handleMove = async (targetStageId: string) => {
+  const handleMove = async (targetStageId: string, skipHooks?: boolean) => {
     if (targetStageId === task.stageId) {
       onClose();
       return;
     }
     setMoveError(null);
     try {
-      await useBoardStore.getState().moveTask(task.id, targetStageId);
+      await useBoardStore.getState().moveTask(
+        task.id,
+        targetStageId,
+        skipHooks ? { skipHooks: true } : undefined
+      );
       onClose();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -126,6 +131,16 @@ export const CardContextMenu = memo(function CardContextMenu({
           </button>
         );
       })}
+      {terminalCol && task.stageId !== terminalCol.id && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => handleMove(terminalCol.id, true)}
+          className="w-full px-3 py-1.5 text-left hover:bg-[#f4f4f5] dark:hover:bg-[#232328] cursor-pointer text-[#6b7280] dark:text-[#a1a1aa]"
+        >
+          {language === 'ru' ? 'В Готово (без хуков)' : 'Move to Ready (skip hooks)'}
+        </button>
+      )}
 
       <div className="my-1 border-t border-[#ebebeb] dark:border-[#212126]" />
 

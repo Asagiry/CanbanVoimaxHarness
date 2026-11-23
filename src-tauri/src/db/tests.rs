@@ -317,6 +317,7 @@ fn test_tasks_crud_and_todos() {
             "dev": 952
         })),
         total_elapsed: Some(1017),
+        collapsed: None,
     };
 
     db_upsert_task(root, &task1).expect("upsert task1");
@@ -400,6 +401,7 @@ fn test_tasks_crud_and_todos() {
         project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
     };
     db_upsert_task(root, &subtask).expect("upsert subtask");
 
@@ -464,6 +466,7 @@ fn test_sequence_allocation() {
         project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
     };
     db_upsert_task(root, &high_task).expect("upsert high task");
 
@@ -791,6 +794,7 @@ fn test_todo_preservation_when_todos_none_or_empty() {
         hook_states: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         project_path: None,
         attachments: None,
         tags: None,
@@ -894,6 +898,7 @@ async fn test_tasks_json_not_written_and_no_zombie_resurrection() {
         hook_states: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         project_path: None,
         attachments: None,
         tags: None,
@@ -964,6 +969,7 @@ async fn test_empty_todos_clears_old_todos_in_sqlite() {
         hook_states: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         project_path: None,
         attachments: None,
         tags: None,
@@ -1035,6 +1041,7 @@ fn db_upsert_tasks_batch_preserves_todos_when_none() {
         hook_states: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         project_path: None,
         attachments: None,
         tags: None,

@@ -219,3 +219,14 @@ pub async fn save_conversation_context(
         }
     }).await.map_err(|e| e.to_string())?
 }
+
+pub fn delete_conversation_context(root: &Path, task_id: &str) -> Result<(), String> {
+    let _io_guard = CONTEXT_IO_LOCK.lock().map_err(|_| "Context IO lock poisoned".to_string())?;
+    let file_path = context_file_path(root, task_id);
+    if let Err(e) = std::fs::remove_file(&file_path) {
+        if e.kind() != std::io::ErrorKind::NotFound {
+            return Err(format!("Failed to remove context file {:?}: {e}", file_path));
+        }
+    }
+    Ok(())
+}
