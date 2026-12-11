@@ -294,6 +294,7 @@ export function normalizeKanbanTask(
       ? (raw.hookStates || raw.hook_states)
       : undefined,
     projectPath: raw.projectPath || raw.project_path || context?.activeProjectRoot,
+    collapsed: typeof raw.collapsed === 'boolean' ? raw.collapsed : undefined,
   };
 }
 

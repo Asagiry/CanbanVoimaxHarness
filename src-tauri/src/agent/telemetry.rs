@@ -280,9 +280,14 @@ mod tests {
     #[test]
     fn test_compute_timing_metrics() {
         let start = Instant::now();
-        let (duration_secs, duration_ms, ttft_ms) = compute_timing_metrics(start, None, None);
-        assert!(duration_secs >= 0.0);
-        assert!(duration_ms >= 0.0);
-        assert_eq!(ttft_ms, 0.0);
+        let first = start + std::time::Duration::from_millis(150);
+        let last = start + std::time::Duration::from_millis(650);
+        let (duration_secs, duration_ms, ttft_ms) = compute_timing_metrics(start, Some(first), Some(last));
+        assert!((duration_secs - 0.5).abs() < 1e-6);
+        assert!((duration_ms - 500.0).abs() < 1e-3);
+        assert!((ttft_ms - 150.0).abs() < 1e-3);
+
+        let (_, _, no_ttft) = compute_timing_metrics(start, None, Some(last));
+        assert_eq!(no_ttft, 0.0);
     }
 }

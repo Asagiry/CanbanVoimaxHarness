@@ -9,7 +9,7 @@ use crate::config::models::*;
 use crate::config::tool_policy::{tool_policy_path, ToolPolicyConfig};
 
 
-/// Ensure .cvh/agents/cvh-dev/ exists on disk with persona.md, setting (context_window: 200000),
+/// Ensure .cvh/agents/cvh-dev/ exists on disk with persona.md, setting (context_window: 128000),
 /// and modular progressive disclosure rules (boards.md, agents.md, hooks.md, pipeline-setup.md).
 pub async fn ensure_cvh_dev_scaffold(repo_root: &Path) -> Result<(), anyhow::Error> {
     let cvh_dir = repo_root.join(".cvh");
@@ -29,11 +29,11 @@ pub async fn ensure_cvh_dev_scaffold(repo_root: &Path) -> Result<(), anyhow::Err
     if !setting_path.exists() {
         atomic_write_file(&setting_path, DEFAULT_AGENT_SETTING_JSON).await?;
     } else if let Ok(content) = tokio::fs::read_to_string(&setting_path).await {
-        // When seeding .cvh/agents/cvh-dev/setting, ensure 'context_window': 200000
+        // When seeding .cvh/agents/cvh-dev/setting, ensure 'context_window': 128000
         if let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&content) {
-            let needs_update = val.get("context_window").and_then(|v| v.as_u64()).is_none_or(|w| w < 200000);
+            let needs_update = val.get("context_window").and_then(|v| v.as_u64()).is_none_or(|w| w < 128000);
             if needs_update {
-                val["context_window"] = serde_json::json!(200000);
+                val["context_window"] = serde_json::json!(128000);
                 if let Ok(updated) = serde_json::to_string_pretty(&val) {
                     let _ = atomic_write_file(&setting_path, &updated).await;
                 }

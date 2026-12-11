@@ -18,7 +18,7 @@ interface BoardContextMenuState {
 }
 
 export default function BoardTabsHeader({
-  tasksCount,
+  tasksCount: _tasksCount,
   onOpenAddColumn,
   onOpenAddTask,
 }: BoardTabsHeaderProps) {
@@ -121,8 +121,8 @@ export default function BoardTabsHeader({
       <div className="h-12 shrink-0 flex items-center justify-between px-3.5 border-b border-[#ebebeb] dark:border-[#212126] bg-white dark:bg-[#111114] text-xs select-none transition-colors">
         {/* Left: Search first, then board name tabs */}
         <div className="flex items-center space-x-1.5 overflow-x-auto py-0.5">
-          <div className="relative w-44 sm:w-52 shrink-0">
-            <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-[#8f8f8f] dark:text-[#71717a] pointer-events-none" />
+          <div className="relative flex items-center w-44 sm:w-52 shrink-0">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#8f8f8f] dark:text-[#71717a] pointer-events-none" />
             <input
               id="board-search"
               name="kanbanBoardSearch"
@@ -255,14 +255,8 @@ export default function BoardTabsHeader({
           )}
         </div>
 
-        {/* Right: Board Stats & Action Buttons */}
+        {/* Right: Action Buttons */}
         <div className="flex items-center space-x-3 shrink-0">
-          <div className="hidden sm:flex items-baseline space-x-1.5 text-[#666666] dark:text-[#71717a] text-xs">
-            <span>{t('board.tasksOnBoard')}</span>
-            <span className="text-[#171717] dark:text-[#f4f4f5] font-semibold tabular-nums font-mono">
-              {tasksCount}
-            </span>
-          </div>
 
           <div className="flex items-center space-x-2">
             <button

@@ -170,7 +170,9 @@ pub async fn delete_dialog_item(
     let items_b = items.unwrap_or_default();
     let deleted_ids = tokio::task::spawn_blocking(move || -> Result<Vec<String>, String> {
         crate::db::append_dialog_items(&root_b, &safe_b, &items_b)?;
-        crate::db::delete_dialog_item(&root_b, &safe_b, &item_b)
+        let deleted = crate::db::delete_dialog_item(&root_b, &safe_b, &item_b)?;
+        let _ = crate::db::delete_conversation_context(&root_b, &safe_b);
+        Ok(deleted)
     })
     .await
     .map_err(|e| format!("Failed to join DB task: {}", e))??;

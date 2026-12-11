@@ -140,6 +140,7 @@ pub fn propagate_parent_subtask_advance(
             for sub in tasks.iter_mut() {
                 if sub.parent_id.as_deref() == Some(&parent_id) {
                     sub.status = Some("done".to_string());
+                    sub.collapsed = Some(true);
                     if sub.completed_at.is_none() {
                         sub.completed_at = Some(Utc::now().timestamp_millis());
                     }
@@ -227,6 +228,7 @@ pub fn propagate_parent_subtask_advance(
                 project_path: tasks[parent_idx].project_path.clone(),
                 stage_durations: None,
                 total_elapsed: None,
+                collapsed: None,
             };
 
             if has_autorun {

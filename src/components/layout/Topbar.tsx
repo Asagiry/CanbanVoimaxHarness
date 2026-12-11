@@ -6,6 +6,9 @@ import { useToolPolicyStore } from '../../stores/toolPolicyStore';
 import { useAgentSessionStore } from '../../stores/agentSessionStore';
 import Logo from '../common/Logo';
 import WindowControls, { toggleMaximizeWindow } from './WindowControls';
+import { useThemeStore } from '../../stores/themeStore';
+import { useTranslation } from '../../stores/languageStore';
+import { useCortexStore } from '../../stores/cortexStore';
 import {
   FolderOpen,
   Settings,
@@ -13,9 +16,9 @@ import {
   Sun,
   Moon,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
-import { useThemeStore } from '../../stores/themeStore';
-import { useTranslation } from '../../stores/languageStore';
 
 type DirectoryInputAttributes = InputHTMLAttributes<HTMLInputElement> & {
   webkitdirectory?: string;
@@ -46,6 +49,9 @@ export default function Topbar() {
     useShallow((s) => ({ theme: s.theme, toggleThemeWithAnimation: s.toggleThemeWithAnimation }))
   );
   const { language, toggleLanguage, t } = useTranslation();
+  const { isExplorerOpen, toggleExplorer } = useCortexStore(
+    useShallow((s) => ({ isExplorerOpen: s.isExplorerOpen, toggleExplorer: s.toggleExplorer }))
+  );
   const sessions = useAgentSessionStore((s) => s.sessions);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
@@ -124,6 +130,38 @@ export default function Topbar() {
         <div className="flex items-center cursor-default shrink-0" data-no-drag>
           <Logo size={18} className="shrink-0" />
         </div>
+
+        <button
+          type="button"
+          data-no-drag
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={toggleExplorer}
+          title={
+            language === 'ru'
+              ? isExplorerOpen
+                ? 'Скрыть проводник'
+                : 'Показать проводник'
+              : isExplorerOpen
+              ? 'Hide explorer'
+              : 'Show explorer'
+          }
+          aria-label={
+            language === 'ru'
+              ? isExplorerOpen
+                ? 'Скрыть проводник'
+                : 'Показать проводник'
+              : isExplorerOpen
+              ? 'Hide explorer'
+              : 'Show explorer'
+          }
+          className="p-1.5 rounded-md bg-white hover:bg-[#f9f9f9] dark:bg-[#17171b] dark:hover:bg-[#232328] border border-[#ebebeb] dark:border-[#2c2c33] text-[#4d4d4d] hover:text-[#171717] dark:text-[#71717a] dark:hover:text-[#f4f4f5] transition cursor-pointer shrink-0 btn-tactile"
+        >
+          {isExplorerOpen ? (
+            <PanelLeftClose className="h-3.5 w-3.5" />
+          ) : (
+            <PanelLeftOpen className="h-3.5 w-3.5" />
+          )}
+        </button>
 
         <button
           type="button"

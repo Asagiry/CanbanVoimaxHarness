@@ -380,7 +380,7 @@ pub async fn create_agent_persona_file_with_options(
     if !setting_path.exists() {
         let setting_obj = serde_json::json!({
             "model": serde_json::Value::Null,
-            "context_window": 200000,
+            "context_window": 128000,
             "temperature": 0.2,
             "max_tokens": 8192,
             "icon": chosen_icon,

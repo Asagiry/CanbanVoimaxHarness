@@ -271,4 +271,11 @@ impl<'a> TaskTransitionPipeline<'a> {
         self.run_on_enter(task).await?;
         Ok(())
     }
+
+    /// Execute `gatekeeper_sensor` -> `on_leave` without `on_enter` (used when parent follows child subtask that already ran terminal `on_enter`).
+    pub async fn execute_without_enter(&self, task: &mut Task) -> Result<(), String> {
+        self.run_gatekeeper_sensor(task).await?;
+        self.run_on_leave(task).await?;
+        Ok(())
+    }
 }

@@ -47,6 +47,7 @@ export const createTasksMoveSlice: StateCreator<BoardState, [], [], TasksMoveSli
         taskId: resolvedTaskId,
         targetStageId,
         boardId: task.boardId || activeBoardId,
+        skipHooks: options?.skipHooks ?? null,
       });
       if (backendTask && typeof backendTask.id === 'string') {
         const mapped = mapBackendTaskToKanban(backendTask);

@@ -31,6 +31,34 @@ pub async fn internal_move_task_stage(
     is_autonomous_advance: bool,
     board_id_override: Option<String>,
 ) -> Result<Task, String> {
+    internal_move_task_stage_impl(
+        root,
+        task_id,
+        target_stage_id,
+        verdict,
+        status_override,
+        handover_summary,
+        app_handle,
+        is_autonomous_advance,
+        board_id_override,
+        false,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn internal_move_task_stage_impl(
+    root: &Path,
+    task_id: &str,
+    target_stage_id: &str,
+    verdict: Option<String>,
+    status_override: Option<String>,
+    handover_summary: Option<String>,
+    app_handle: Option<&AppHandle>,
+    is_autonomous_advance: bool,
+    board_id_override: Option<String>,
+    skip_enter_hooks: bool,
+) -> Result<Task, String> {
     let actual_root = resolve_actual_repo_root(root);
     let root = &actual_root;
     crate::logger::cvh_log_with_details(
@@ -154,18 +182,22 @@ pub async fn internal_move_task_stage(
         true, // emit_task_moved
         app_handle,
     );
-    pipeline.execute(&mut moving_task).await?;
+    if skip_enter_hooks {
+        pipeline.execute_without_enter(&mut moving_task).await?;
+    } else {
+        pipeline.execute(&mut moving_task).await?;
 
-    // Trigger on_enter_script if configured on target column
-    trigger_column_on_enter_script(
-        &target_col,
-        &mut moving_task,
-        &canonical_target_stage_id,
-        verdict.as_deref(),
-        root,
-        app_handle,
-    )
-    .await;
+        // Trigger on_enter_script if configured on target column
+        trigger_column_on_enter_script(
+            &target_col,
+            &mut moving_task,
+            &canonical_target_stage_id,
+            verdict.as_deref(),
+            root,
+            app_handle,
+        )
+        .await;
+    }
 
     // --- LOST UPDATE & RESURRECTION GUARD ---
     // Re-load the fresh task list from SQLite AFTER all async hooks complete.
@@ -261,6 +293,7 @@ pub async fn internal_move_task_stage(
             }
             if t.parent_id.as_deref() == Some(&cur_id) {
                 t.status = Some("done".to_string());
+                t.collapsed = Some(true);
                 if t.completed_at.is_none() {
                     t.completed_at = Some(Utc::now().timestamp_millis());
                 }
@@ -432,12 +465,14 @@ pub async fn internal_move_task_stage(
     Ok(final_task)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn move_task_stage(
     task_id: String,
     target_stage_id: String,
     verdict: Option<String>,
     handover_summary: Option<String>,
     board_id: Option<String>,
+    skip_hooks: Option<bool>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Task, String> {
@@ -447,8 +482,8 @@ pub async fn move_task_stage(
         "INFO",
         "MOVE_STAGE",
         &format!(
-            "move_task_stage IPC called: task_id='{}', target_stage='{}', board_id={:?}, verdict={:?}",
-            task_id, target_stage_id, board_id, verdict
+            "move_task_stage IPC called: task_id='{}', target_stage='{}', board_id={:?}, verdict={:?}, skip_hooks={:?}",
+            task_id, target_stage_id, board_id, verdict, skip_hooks
         ),
         Some(&format!("root='{}'", root.display())),
     );
@@ -476,7 +511,7 @@ pub async fn move_task_stage(
         let _ = internal_abort_agent(&root, &task_id, &state, Some(&app_handle)).await;
     }
 
-    internal_move_task_stage(
+    internal_move_task_stage_impl(
         &root,
         &task_id,
         &target_stage_id,
@@ -486,6 +521,7 @@ pub async fn move_task_stage(
         Some(&app_handle),
         false,
         board_id,
+        skip_hooks.unwrap_or(false),
     )
     .await
 }

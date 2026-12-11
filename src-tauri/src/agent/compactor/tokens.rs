@@ -69,6 +69,9 @@ pub fn estimate_tokens(messages: &[ChatMessage]) -> usize {
         if let Some(ref tool_id) = msg.tool_call_id {
             total += estimate_text_tokens(tool_id);
         }
+        if let Some(ref reasoning) = msg.reasoning_content {
+            total += estimate_text_tokens(reasoning);
+        }
         if let Some(ref tool_calls) = msg.tool_calls {
             for tc in tool_calls {
                 total += 4;

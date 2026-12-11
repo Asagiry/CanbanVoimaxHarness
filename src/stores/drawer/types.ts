@@ -23,6 +23,7 @@ export interface TaskTelemetry {
   ttftMs?: number;
   systemTokens?: number;
   toolTokens?: number;
+  settledThoughtChars?: number;
 }
 
 export interface TaskTelemetrySummary {

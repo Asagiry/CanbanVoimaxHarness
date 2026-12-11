@@ -31,6 +31,7 @@ export const createTasksMutateSlice: StateCreator<BoardState, [], [], TasksMutat
           description: partial.description ?? null,
           status: partial.status ?? null,
           verdict: partial.verdict ?? null,
+          collapsed: partial.collapsed !== undefined ? partial.collapsed : null,
         });
       } catch (err) {
         const errMsg = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err);

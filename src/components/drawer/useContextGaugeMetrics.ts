@@ -70,11 +70,19 @@ export function useContextGaugeMetrics({
 
   const textCache = useRef(createTextCharsCache());
 
-  const { totalUsedTokens, systemPromptTokens, toolDefTokens, messageTokens, isEstimate } = useMemo(() => {
+  const { totalUsedTokens, systemPromptTokens, toolDefTokens, thoughtTokens, messageTokens, isEstimate } = useMemo(() => {
+    const thoughtsArr = thoughts ?? [];
     const outputsArr = outputs ?? [];
     const toolsArr = tools ?? [];
-    // Context gauge tracks input/dialogue capacity, excluding ephemeral thinking stream chunks.
-    const textChars = computeIncrementalTextChars([], outputsArr, textCache.current);
+    const textChars = computeIncrementalTextChars(thoughtsArr, outputsArr, textCache.current);
+    let thoughtChars = 0;
+    if (thoughtsArr.length > 0) {
+      for (const th of thoughtsArr) thoughtChars += (th?.content ?? '').length;
+    } else if (feed && feed.length > 0) {
+      for (const it of feed) {
+        if (it.type === 'thought') thoughtChars += (it.content ?? '').length;
+      }
+    }
     return computeTokenBreakdown({
       taskId,
       persona,
@@ -83,20 +91,22 @@ export function useContextGaugeMetrics({
       tokenOverride,
       telemetry,
       textChars,
-      thoughtsLen: 0,
+      thoughtChars,
+      thoughtsLen: thoughtsArr.length,
       outputsLen: outputsArr.length,
       tools: toolsArr,
       feedLen: feed?.length ?? 0,
     });
   }, [
     taskId, persona, currentEstimatedTokens, resolvedCompactTokens, tokenOverride,
-    telemetry, outputs, tools, feed,
+    telemetry, thoughts, outputs, tools, feed,
   ]);
 
   const {
     percent,
     systemPct,
     toolPct,
+    thoughtPct,
     msgPct,
     usedTokensK,
     maxTokensK,
@@ -107,7 +117,7 @@ export function useContextGaugeMetrics({
     miniStrokeDashoffset,
     strokeColor,
   } = computeGaugeGeometry(
-    { totalUsedTokens, systemPromptTokens, toolDefTokens, messageTokens },
+    { totalUsedTokens, systemPromptTokens, toolDefTokens, thoughtTokens, messageTokens },
     effectiveLimit
   );
 
@@ -165,9 +175,11 @@ export function useContextGaugeMetrics({
     maxTokensK,
     systemPct,
     toolPct,
+    thoughtPct,
     msgPct,
     systemPromptTokens,
     toolDefTokens,
+    thoughtTokens,
     messageTokens,
     isEstimate,
     effectiveTurns,

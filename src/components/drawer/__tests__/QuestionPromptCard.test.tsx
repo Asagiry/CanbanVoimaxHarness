@@ -14,7 +14,9 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 // Dispatcher simulator for simulating React hook execution in node environment
 class ReactDispatcherSimulator {
-  render<T>(componentFn: () => T, stateOverrides?: Map<number, any>): T {
+  private states: any[] = [];
+
+  render<T>(componentFn: () => T): T {
     const internals = (React as any).__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
     const prevDispatcher = internals.H;
     let stateCallIndex = 0;
@@ -23,8 +25,13 @@ class ReactDispatcherSimulator {
       useSyncExternalStore: (_subscribe: any, getSnapshot: any) => getSnapshot(),
       useState: (initial: any) => {
         const idx = stateCallIndex++;
-        const val = stateOverrides && stateOverrides.has(idx) ? stateOverrides.get(idx) : (typeof initial === 'function' ? initial() : initial);
-        return [val, () => {}];
+        if (!(idx in this.states)) {
+          this.states[idx] = typeof initial === 'function' ? initial() : initial;
+        }
+        const setter = (next: any) => {
+          this.states[idx] = typeof next === 'function' ? next(this.states[idx]) : next;
+        };
+        return [this.states[idx], setter];
       },
       useMemo: (factory: any) => factory(),
       useEffect: () => {},
@@ -330,16 +337,18 @@ describe('QuestionPromptCard Markdown View & Interactivity', () => {
     it('submits custom input when form is submitted with non-empty text', async () => {
       const activity = createActivity();
       const simulator = new ReactDispatcherSimulator();
-      // Override state call index 2 (customInput)
-      const overrides = new Map<number, any>([[2, 'Мой кастомный конфиг']]);
-      const tree = simulator.render(
-        () => QuestionPromptCardInner({ activity, taskId: 'CVH-032' }),
-        overrides
-      );
+      const initialTree = simulator.render(() => QuestionPromptCardInner({ activity, taskId: 'CVH-032' }));
 
-      // Find form element
+      const inputs = findElements(
+        initialTree,
+        (node) => node && node.type === 'input' && typeof node.props?.onChange === 'function'
+      );
+      expect(inputs.length).toBeGreaterThanOrEqual(1);
+      inputs[0].props.onChange({ target: { value: 'Мой кастомный конфиг' } });
+
+      const updatedTree = simulator.render(() => QuestionPromptCardInner({ activity, taskId: 'CVH-032' }));
       const forms = findElements(
-        tree,
+        updatedTree,
         (node) => node && node.type === 'form' && typeof node.props?.onSubmit === 'function'
       );
 

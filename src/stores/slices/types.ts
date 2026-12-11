@@ -107,7 +107,7 @@ export interface TasksCrudCoreSlice {
   moveTask: (
     taskId: string,
     targetStageId: string,
-    options?: { force?: boolean; sourceStageId?: string; sourceColumnId?: string }
+    options?: { force?: boolean; sourceStageId?: string; sourceColumnId?: string; skipHooks?: boolean }
   ) => Promise<void>;
   reorderTask: (taskId: string, targetStageId: string, newIndex: number) => Promise<void>;
   updateTask: (taskId: string, partial: Partial<KanbanTask>) => void;

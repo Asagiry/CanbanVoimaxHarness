@@ -349,6 +349,14 @@ pub(crate) async fn run_agent_inner(
             worktree_dir.to_string_lossy()
         ));
     }
+    if let Some(base) = task
+        .base_branch
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        initial_description.push_str(&format!("\nBase branch: {}", base));
+    }
 
     let agent_cfg = AgentSessionConfig {
         repo_root: root.clone(),
@@ -368,15 +376,19 @@ pub(crate) async fn run_agent_inner(
         api_key,
         model,
         temperature: col.temperature,
-        reasoning_effort: crate::config::normalize_reasoning_effort(
-            task.reasoning_effort.as_deref(),
-        )
-        .or_else(|| {
-            crate::config::normalize_reasoning_effort(agent_setting.reasoning_effort.as_deref())
-        })
-        .or_else(|| {
-            crate::config::normalize_reasoning_effort(col.reasoning_effort.as_deref())
-        }),
+        reasoning_effort: if task.reasoning_effort.as_deref().is_some_and(|v| v.trim().eq_ignore_ascii_case("off")) {
+            None
+        } else {
+            crate::config::normalize_reasoning_effort(
+                task.reasoning_effort.as_deref(),
+            )
+            .or_else(|| {
+                crate::config::normalize_reasoning_effort(agent_setting.reasoning_effort.as_deref())
+            })
+            .or_else(|| {
+                crate::config::normalize_reasoning_effort(col.reasoning_effort.as_deref())
+            })
+        },
         max_turns: 0,
         app_handle: Some(app_handle.clone()),
         context_window: Some(resolved_context_window),

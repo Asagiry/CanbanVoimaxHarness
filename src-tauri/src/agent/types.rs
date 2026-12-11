@@ -86,6 +86,8 @@ pub struct Task {
     pub stage_durations: Option<serde_json::Value>,
     #[serde(rename = "totalElapsed", alias = "total_elapsed", default)]
     pub total_elapsed: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

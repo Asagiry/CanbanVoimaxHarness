@@ -192,6 +192,7 @@ pub async fn execute_create_task(
             project_path: Some(ctx.repo_root.to_string_lossy().to_string()),
             stage_durations: None,
             total_elapsed: None,
+            collapsed: None,
         };
 
         tasks.push(new_task);

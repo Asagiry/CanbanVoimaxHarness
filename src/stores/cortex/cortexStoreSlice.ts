@@ -49,6 +49,7 @@ export const createCortexSlice: StateCreator<
   globalRules: [],
   activeFile: null,
   focusedStageId: null,
+  isExplorerOpen: typeof window !== 'undefined' ? window.localStorage.getItem('cvh:explorerOpen') !== 'false' : true,
   isEditorOpen: false,
   isSaving: false,
   saveFeedback: null,
@@ -60,6 +61,29 @@ export const createCortexSlice: StateCreator<
   pendingColumnChanges: {},
 
   // --- STAGE EXPANSION & NAVIGATION ---
+  toggleExplorer: () => {
+    const next = !get().isExplorerOpen;
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('cvh:explorerOpen', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ isExplorerOpen: next });
+  },
+
+  setExplorerOpen: (open) => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('cvh:explorerOpen', String(open));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    set({ isExplorerOpen: open });
+  },
+
   toggleStageExpand: (stageId) => {
     set((state) => ({
       stages: state.stages.map((st) =>

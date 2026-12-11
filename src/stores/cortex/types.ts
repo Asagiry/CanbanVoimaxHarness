@@ -98,6 +98,7 @@ export interface CortexFilesState {
   globalRules: CortexAgentFile[];
   activeFile: CortexAgentFile | null;
   focusedStageId: string | null;
+  isExplorerOpen: boolean;
   isEditorOpen: boolean;
   isSaving: boolean;
   saveFeedback: string | null;
@@ -110,6 +111,8 @@ export interface CortexFilesState {
 }
 
 export interface CortexFilesActions {
+  toggleExplorer: () => void;
+  setExplorerOpen: (open: boolean) => void;
   toggleStageExpand: (stageId: string) => void;
   expandStage: (stageId: string) => void;
   setAllStagesExpanded: (expanded: boolean) => void;

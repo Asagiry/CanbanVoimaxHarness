@@ -12,7 +12,7 @@ describe('EffortSelector helpers', () => {
   it('resolveEffort prefers task over persona, defaults to off', () => {
     expect(resolveEffort('high', 'low')).toBe('high');
     expect(resolveEffort(null, 'medium')).toBe('medium');
-    expect(resolveEffort('off', 'low')).toBe('low');
+    expect(resolveEffort('off', 'low')).toBe('off');
     expect(resolveEffort(null, null)).toBe('off');
     expect(resolveEffort('bogus', null)).toBe('off');
   });

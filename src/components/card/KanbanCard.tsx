@@ -68,9 +68,15 @@ function KanbanCard({ task, index }: KanbanCardProps) {
   const isTerminalColumn = Boolean(taskColumn?.terminal || task.stageId === 'ready' || task.stageId === 'done' || isDoneColumnDef(taskColumn));
   const isDone = Boolean(task.status === 'done' || isTerminalColumn);
 
-  // Subtasks belonging to this task (queried only if card is in done column)
+  // Subtasks belonging to this root task (all in terminal column; only collapsed in active columns)
   const subtasks = useBoardStore(
-    useShallow((s) => (isTerminalColumn ? s.tasks.filter((t) => t.parentId === task.id) : []))
+    useShallow((s) =>
+      !task.parentId
+        ? s.tasks.filter((t) =>
+            isTerminalColumn ? t.parentId === task.id : t.parentId === task.id && Boolean(t.collapsed)
+          )
+        : []
+    )
   );
 
   // Hook nodes data

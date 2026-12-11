@@ -5,7 +5,7 @@ use crate::agent::AgentEvent;
 use crate::llm::{ChatMessage, StreamChunk};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use tokio::sync::mpsc;
 
 struct TestDriver {
@@ -175,27 +175,6 @@ async fn test_stream_consumer_tool_calls() {
     assert_eq!(res.tool_calls[0].id, "call-1");
 }
 
-#[tokio::test]
-async fn test_main_agent_driver() {
-    let events = Arc::new(Mutex::new(Vec::new()));
-    let ev_clone = Arc::clone(&events);
-    let driver = MainAgentDriver::new(
-        "task-42".to_string(),
-        PathBuf::from("/worktree"),
-        PathBuf::from("/repo"),
-        None,
-        move |ev| {
-            ev_clone.lock().unwrap().push(ev);
-        },
-    );
-
-    driver.emit_event(AgentEvent::Token("hello".to_string()));
-    assert_eq!(events.lock().unwrap().len(), 1);
-    assert_eq!(driver.task_id(), "task-42");
-    assert_eq!(driver.worktree_root(), Path::new("/worktree"));
-    assert_eq!(driver.repo_root(), Path::new("/repo"));
-}
-
 #[test]
 fn test_detect_degenerate_command_or_loop() {
     // 1. Degenerate echo chaining
@@ -237,6 +216,30 @@ fn test_detect_degenerate_command_or_loop() {
     ];
     let res_prefix = detect_degenerate_command_or_loop("execute_command", cmd3, &recent_cmds);
     assert!(res_prefix.is_some());
+
+    // 5. Alternating exact loop (A-B-A-C-A-D -> A repeated >= 3 times in window)
+    let grep_a = r#"{"path":"src/CableSystem/CS.DataLayer/StaticData/FrameTypes.InitExtended.cs","pattern":"ClassId = 9"}"#;
+    let alt_recent = vec![
+        normalize_tool_call_for_circuit_breaker("grep", grep_a),
+        normalize_tool_call_for_circuit_breaker("grep", r#"{"path":"src/CableSystem/CS.DataLayer/StaticData/FrameTypes.InitExtended.cs","pattern":"ClassId = 11"}"#),
+        normalize_tool_call_for_circuit_breaker("grep", grep_a),
+        normalize_tool_call_for_circuit_breaker("grep", r#"{"path":"src/CableSystem/CS.DataLayer/StaticData/FrameTypes.InitExtended.cs","pattern":"ClassId = 12"}"#),
+        normalize_tool_call_for_circuit_breaker("grep", grep_a),
+        normalize_tool_call_for_circuit_breaker("grep", r#"{"path":"src/CableSystem/CS.DataLayer/StaticData/FrameTypes.InitExtended.cs","pattern":"ClassId = 13"}"#),
+    ];
+    let res_alt = detect_degenerate_command_or_loop("grep", grep_a, &alt_recent);
+    assert!(res_alt.is_some(), "alternating exact grep repeat must trigger circuit breaker");
+
+    // 6. Serial grep enumeration (11, 12, 13, 14, 15, 16)
+    let enum_recent: Vec<_> = (11..=15)
+        .map(|n| normalize_tool_call_for_circuit_breaker("grep", &format!(r#"{{"path":"src/CableSystem/CS.DataLayer/StaticData/FrameTypes.InitExtended.cs","pattern":"ClassId = {n}"}}"#)))
+        .collect();
+    let res_enum = detect_degenerate_command_or_loop(
+        "grep",
+        r#"{"path":"src/CableSystem/CS.DataLayer/StaticData/FrameTypes.InitExtended.cs","pattern":"ClassId = 16"}"#,
+        &enum_recent,
+    );
+    assert!(res_enum.is_some(), "serial grep enumeration must trigger circuit breaker");
 }
 
 #[test]

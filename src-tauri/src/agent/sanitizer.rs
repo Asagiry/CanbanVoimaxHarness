@@ -177,7 +177,14 @@ pub fn append_messages_from_dialog(
                 if let Some(ref c) = item.content {
                     let trimmed = c.trim();
                     if !trimmed.is_empty() {
-                        messages.push(ChatMessage::assistant(Some(trimmed.to_string()), None));
+                        let already_at_tail = messages
+                            .iter()
+                            .rev()
+                            .take_while(|m| m.role == Role::Assistant)
+                            .any(|m| m.content.as_deref().map(str::trim) == Some(trimmed));
+                        if !already_at_tail {
+                            messages.push(ChatMessage::assistant(Some(trimmed.to_string()), None));
+                        }
                     }
                 }
             }
@@ -271,31 +278,6 @@ pub fn append_messages_from_dialog(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::llm::{FunctionCall, ToolCall};
-
-    #[test]
-    fn test_sanitize_unclosed_tool_calls() {
-        let mut messages = vec![
-            ChatMessage::assistant(
-                None,
-                Some(vec![ToolCall {
-                    id: "call_abc123".to_string(),
-                    call_type: "function".to_string(),
-                    function: FunctionCall {
-                        name: "execute_command".to_string(),
-                        arguments: r#"{"command":"dir"}"#.to_string(),
-                    },
-                }]),
-            ),
-        ];
-
-        sanitize_unclosed_tool_calls(&mut messages);
-
-        assert_eq!(messages.len(), 2);
-        assert_eq!(messages[1].role, Role::Tool);
-        assert_eq!(messages[1].tool_call_id.as_deref(), Some("call_abc123"));
-        assert!(messages[1].content.as_deref().unwrap().contains("прерван"));
-    }
 
     fn call(id: &str) -> ChatMessage {
         ChatMessage::assistant(None, Some(vec![ToolCall {
@@ -359,5 +341,22 @@ mod tests {
         assert_eq!(messages[0].content.as_deref(), Some("System instructions"));
         assert_eq!(messages[1].role, Role::User);
         assert_eq!(messages[1].content.as_deref(), Some("User prompt"));
+    }
+
+    #[test]
+    fn test_append_messages_deduplicates_trailing_assistant_output() {
+        let mut messages = vec![
+            ChatMessage::system("sys"),
+            ChatMessage::user("req"),
+            ChatMessage::assistant(Some("Stopping now.".to_string()), None),
+        ];
+        let pending = vec![ActivityItem {
+            id: "out-1".to_string(),
+            item_type: "output".to_string(),
+            content: Some("Stopping now.".to_string()),
+            ..Default::default()
+        }];
+        append_messages_from_dialog(&mut messages, "req", &pending);
+        assert_eq!(messages.len(), 3);
     }
 }

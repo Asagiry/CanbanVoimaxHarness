@@ -3,6 +3,25 @@ import { StreamSlice, DrawerState } from '../../types';
 
 type DrawerSet = Parameters<StateCreator<DrawerState, [], [], StreamSlice>>[0];
 
+function getTaskThoughtChars(state: DrawerState, taskId: string): number {
+  const altId = state.toolIdToSubagentId[taskId] || state.subagentIdToToolId[taskId];
+  const thoughtsArr =
+    state.streamEntries[taskId]?.thoughts ??
+    (altId ? state.streamEntries[altId]?.thoughts : undefined);
+  let thoughtChars = 0;
+  if (thoughtsArr && thoughtsArr.length > 0) {
+    for (const th of thoughtsArr) thoughtChars += (th?.content ?? '').length;
+    return thoughtChars;
+  }
+  const feed = state.activityFeed[taskId] ?? (altId ? state.activityFeed[altId] : undefined);
+  if (feed && feed.length > 0) {
+    for (const it of feed) {
+      if (it.type === 'thought') thoughtChars += (it.content ?? '').length;
+    }
+  }
+  return thoughtChars;
+}
+
 export function createStreamTelemetryActions(
   set: DrawerSet,
 ): Pick<
@@ -32,6 +51,16 @@ export function createStreamTelemetryActions(
         const merged = { ...current, ...telemetry };
         const totalInput = merged.inputTokens || 0;
         merged.cacheHitRate = totalInput > 0 ? Math.min(100, ((merged.cacheReadTokens || 0) / totalInput) * 100) : 0;
+        if (
+          typeof telemetry.inputTokens === 'number' &&
+          Number.isFinite(telemetry.inputTokens) &&
+          telemetry.inputTokens > 0 &&
+          telemetry.settledThoughtChars === undefined
+        ) {
+          merged.settledThoughtChars = getTaskThoughtChars(state, taskId);
+        } else if (telemetry.inputTokens === 0) {
+          merged.settledThoughtChars = 0;
+        }
         return {
           taskTelemetry: {
             ...state.taskTelemetry,

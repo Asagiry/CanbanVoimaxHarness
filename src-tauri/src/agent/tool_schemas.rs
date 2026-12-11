@@ -82,7 +82,7 @@ pub fn get_standard_tools() -> Vec<ToolDefinition> {
         ),
         ToolDefinition::function(
             "web_search",
-            "Perform a web search using DuckDuckGo to discover external documentation, APIs, and error solutions.",
+            "Perform a web search to discover external documentation, specifications, APIs, and error solutions.",
             serde_json::json!({
                 "type": "object",
                 "properties": {

@@ -216,7 +216,7 @@ pub async fn internal_advance_task_with_verdict(
         if let Some(existing_sub) = tasks.iter().find(|t| {
             t.parent_id.as_deref().is_some_and(|p| task_id_matches(p, task_id))
                 && stage_id_matches(&t.stage_id, &target_col.id)
-                && t.status.as_deref() != Some("done")
+                && t.status.as_deref() == Some("running")
                 && t.verdict.as_deref() != Some("CHANGES_REQUESTED")
         }) {
             crate::logger::cvh_log(
@@ -258,7 +258,7 @@ pub async fn internal_advance_task_with_verdict(
             .filter(|t| {
                 t.parent_id.as_deref().is_some_and(|p| task_id_matches(p, task_id))
                     && stage_id_matches(&t.stage_id, &target_col.id)
-                    && (t.verdict.as_deref() == Some("CHANGES_REQUESTED") || t.status.as_deref() != Some("done"))
+                    && t.collapsed != Some(true)
             })
             .max_by_key(|t| (t.subtask_index.unwrap_or(0), t.created_at))
             .cloned();
@@ -280,6 +280,7 @@ pub async fn internal_advance_task_with_verdict(
             if let Some(target_sub) = tasks.iter_mut().find(|t| task_id_matches(&t.id, &existing_sub.id)) {
                 target_sub.status = Some(next_status.to_string());
                 target_sub.verdict = None;
+                target_sub.completed_at = None;
                 target_sub.handover_summary = Some(summary.to_string());
                 target_sub.updated_at = Utc::now().timestamp_millis();
                 let _ = upsert_single_task(root, target_sub);

@@ -188,9 +188,9 @@ export default function DrawerSteerBar({
           />
 
           {/* Bottom toolbar inside card */}
-          <div className="flex items-center justify-between pt-2 mt-1 border-t border-[#ebebeb] dark:border-[#212126] select-none">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 mt-1 border-t border-[#ebebeb] dark:border-[#212126] select-none">
             {/* Left Toolbar Items */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <button
                 type="button"
                 onClick={() => chatFileInputRef.current?.click()}
@@ -234,7 +234,7 @@ export default function DrawerSteerBar({
             </div>
 
             {/* Right Toolbar Items */}
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2 min-w-0 max-w-full ml-auto">
               <SteerModelMenu
                 modelId={modelId}
                 providerModelLabel={providerModelLabel}
@@ -258,7 +258,7 @@ export default function DrawerSteerBar({
                 <button
                   type="button"
                   onClick={onAbortAgent}
-                  className="w-8 h-8 rounded-full bg-[#fef2f2] dark:bg-[#3b1219] hover:bg-[#fee2e2] dark:hover:bg-[#4d1922] text-[#b91c1c] dark:text-[#ff7b72] border border-[#fecaca] dark:border-[#da3633] flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                  className="w-8 h-8 shrink-0 rounded-full bg-[#fef2f2] dark:bg-[#3b1219] hover:bg-[#fee2e2] dark:hover:bg-[#4d1922] text-[#b91c1c] dark:text-[#ff7b72] border border-[#fecaca] dark:border-[#da3633] flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                   aria-label={t('drawer.stopExecution')}
                 >
                   <Square className="h-3.5 w-3.5 block shrink-0 fill-current" />
@@ -267,7 +267,7 @@ export default function DrawerSteerBar({
                 <button
                   type="button"
                   onClick={() => handleSubmit()}
-                  className="w-8 h-8 rounded-full bg-[#171717] dark:bg-[#f4f4f5] hover:bg-black dark:hover:bg-white text-white dark:text-[#0b0b0e] flex items-center justify-center shadow-xs transition-colors cursor-pointer"
+                  className="w-8 h-8 shrink-0 rounded-full bg-[#171717] dark:bg-[#f4f4f5] hover:bg-black dark:hover:bg-white text-white dark:text-[#0b0b0e] flex items-center justify-center shadow-xs transition-colors cursor-pointer"
                   aria-label={t('drawer.sendMessage')}
                   title={t('drawer.sendMessage')}
                 >
@@ -277,7 +277,7 @@ export default function DrawerSteerBar({
                 <button
                   type="button"
                   onClick={() => handleSubmit()}
-                  className="h-8 px-2.5 rounded-full bg-[#171717] dark:bg-[#f4f4f5] hover:bg-black dark:hover:bg-white text-white dark:text-[#0b0b0e] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs font-medium"
+                  className="h-8 px-2.5 shrink-0 rounded-full bg-[#171717] dark:bg-[#f4f4f5] hover:bg-black dark:hover:bg-white text-white dark:text-[#0b0b0e] flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer text-xs font-medium"
                   aria-label={t('drawer.runLoop')}
                   title={t('drawer.runLoop')}
                 >

@@ -13,9 +13,7 @@ use super::extractor::{
     format_conversation_for_compaction, generate_fallback_compaction_report,
     COMPACTION_SYSTEM_PROMPT,
 };
-use super::evaporation::{
-    evaporate_current_turn_tools, evaporate_tool_logs_older_than, CompactionReport,
-};
+use super::evaporation::CompactionReport;
 use super::multi_tier::compact_conversation_to_target;
 
 static COMPACTOR_HTTP_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
@@ -36,10 +34,7 @@ pub async fn condense_context_with_llm(
     task_title: Option<&str>,
     task_desc: Option<&str>,
 ) -> String {
-    let mut msgs = messages_to_condense.to_vec();
-    // Pre-evaporate bulky tool logs & thoughts before preparing transcript for LLM
-    let _ = evaporate_tool_logs_older_than(&mut msgs, usize::MAX, 0);
-    let _ = evaporate_current_turn_tools(&mut msgs, usize::MAX);
+    let msgs = messages_to_condense.to_vec();
 
     let transcript = format_conversation_for_compaction(&msgs);
     if transcript.len() > 400_000 {

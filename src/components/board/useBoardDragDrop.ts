@@ -163,7 +163,7 @@ export function useBoardDragDrop({
             .filter((t) => !t.parentId)
             .slice()
             .sort(sortDoneTasksByCompletionDateDesc)
-        : colTasks;
+        : colTasks.filter((t) => !t.parentId || !t.collapsed);
     };
 
     const fullColumnOthers = (colId: string) =>

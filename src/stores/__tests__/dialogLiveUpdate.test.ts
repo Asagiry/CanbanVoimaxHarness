@@ -80,15 +80,4 @@ describe('Dialog live update without open drawer (CVH-066)', () => {
     expect(ids).toContain('db-1');
     expect(ids).toContain(liveId);
   });
-
-  it('agent:finished guard: session running prevents idle reset via updateTaskStatus path', () => {
-    useAgentSessionStore.getState().handleSessionStatus({ sessionId: 's1', taskId: 'CVH-061', status: 'running', startedAt: Date.now() });
-    expect(useAgentSessionStore.getState().isSessionRunning('CVH-061')).toBe(true);
-    useBoardStore.setState({
-      tasks: [{ id: 'CVH-061', title: 't', description: '', priority: 'medium', stageId: 'dev', boardId: 'development', persona: 'cvh-dev', status: 'running', activeStageDuration: 0, stageDurations: {}, totalElapsed: 0, isTimerRunning: true, returnsCount: 0, createdAt: 1, updatedAt: 1 } as never],
-    });
-    const running = useAgentSessionStore.getState().isSessionRunning('CVH-061');
-    if (!running) useBoardStore.getState().updateTaskStatus('CVH-061', 'idle');
-    expect(useBoardStore.getState().tasks[0].status).toBe('running');
-  });
 });

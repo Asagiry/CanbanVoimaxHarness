@@ -51,7 +51,7 @@ function KanbanColumn({
   const effectiveIcon = (column.persona ? assignedPersona?.icon : column.icon) || column.icon || assignedPersona?.icon || 'Layers';
   const isDoneColumn = isDoneColumnDef(column);
   // Схлопывание подзадач: в Done отображаются только корневые задачи;
-  // в остальных колонках завершенные подзадачи (status === done или родитель в done) схлопываются в родителя (§ 3).
+  // в остальных колонках скрываются только схлопнутые подзадачи (collapsed) или подзадачи, чей родитель в done (§ 3).
   const displayTasks = isDoneColumn
     ? tasks
         .filter((t) => !t.parentId)
@@ -59,10 +59,10 @@ function KanbanColumn({
         .sort(sortDoneTasksByCompletionDateDesc)
     : tasks.filter((t) => {
         if (!t.parentId) return true;
+        if (t.collapsed) return false;
         if (doneParentIds && doneParentIds.has(t.parentId)) return false;
         return true;
       });
-  const isAtWipLimit = column.wipLimit ? displayTasks.length >= column.wipLimit : false;
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
 
   // Progressive card loading state
@@ -175,20 +175,12 @@ function KanbanColumn({
           )}
         </div>
 
-        {/* Center Slot: Agent icon + Column Title + Task count */}
+        {/* Center Slot: Agent icon + Column Title */}
         <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1 overflow-hidden">
           <AgentIcon name={effectiveIcon} className="h-3.5 w-3.5 shrink-0 text-[#171717] dark:text-[#f4f4f5]" />
-          <h3 className="text-[13px] font-semibold text-[#171717] dark:text-[#f4f4f5] truncate text-center leading-tight">
+          <h3 className="text-[13px] font-semibold text-[#171717] dark:text-[#f4f4f5] truncate text-center leading-snug">
             {column.title}
           </h3>
-          {/* Task Counter (same baseline as the title) */}
-          <span
-            className={`text-[10px] font-mono tabular-nums whitespace-nowrap leading-none shrink-0 ${
-              isAtWipLimit ? 'text-red-600 dark:text-red-400' : 'text-[#8f8f8f] dark:text-[#71717a]'
-            }`}
-          >
-            {t('board.totalTasks', { count: displayTasks.length })}
-          </span>
         </div>
 
         {/* Right Slot: On Leave Hook Badge or invisible spacer */}

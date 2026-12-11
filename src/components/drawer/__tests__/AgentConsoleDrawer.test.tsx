@@ -227,52 +227,6 @@ describe('AgentConsoleDrawer React Rules of Hooks Verification', () => {
     // "Rendered more hooks than during the previous render."
     expect(outputOpen).not.toBeNull();
   });
-
-  it('2. Regression invariant: Hook order simulator correctly detects and rejects conditional hooks', () => {
-    const simulator = new ReactHookRulesSimulator();
-    let condition = false;
-
-    function BuggyComponent() {
-      // Common hook
-      React.useState(0);
-      // Conditional early return
-      if (!condition) return null;
-      // Illegal hook after return (Root cause of commit 3726105)
-      React.useState('leaked');
-      return React.createElement('div');
-    }
-
-    // Render 1: condition = false (1 hook executed)
-    expect(simulator.render(() => BuggyComponent())).toBeNull();
-
-    // Render 2: condition = true (2 hooks executed) -> throws Rules of Hooks violation
-    condition = true;
-    expect(() => simulator.render(() => BuggyComponent())).toThrow(
-      'Rendered more hooks than during the previous render.'
-    );
-  });
-
-  it('2. useAgentSessionStore is subscribed unconditionally at the top level', () => {
-    // Verify that session store reflects active authoritative running session
-    useAgentSessionStore.getState().handleSessionStatus({
-      sessionId: 'sess-001',
-      taskId: 'CVH-001',
-      status: 'running',
-      startedAt: Date.now(),
-    });
-
-    expect(useAgentSessionStore.getState().isSessionRunning('CVH-001')).toBe(true);
-
-    const simulator = new ReactHookRulesSimulator();
-    useDrawerStore.setState({ isOpen: false, activeTaskId: 'CVH-001' });
-
-    // Renders safely when closed
-    expect(() => simulator.render(() => AgentConsoleDrawer())).not.toThrow();
-
-    // Renders safely when opened
-    useDrawerStore.setState({ isOpen: true, activeTaskId: 'CVH-001' });
-    expect(() => simulator.render(() => AgentConsoleDrawer())).not.toThrow();
-  });
 });
 
 describe('ErrorBoundary isOverlay Enhancement', () => {

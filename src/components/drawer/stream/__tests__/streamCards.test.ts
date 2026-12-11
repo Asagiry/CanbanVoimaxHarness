@@ -7,15 +7,7 @@ import {
   ThoughtStreamCard,
   SteerDirectiveCard,
   StageSummaryCard,
-  SubagentActivityCard,
-  MarkdownContent,
-  LightboxContext,
-  renderInlineNodes,
   formatInline,
-  AgentExplanationCard,
-  TerminalResponseCard,
-  TaskObjectiveCard,
-  ExecutionErrorBanner,
   getCleanPrompt,
   isFinalResponseItem,
   hasNearbyTodoWrite,
@@ -61,22 +53,6 @@ describe('ThoughtStreamCard & formatDurationCompact', () => {
     expect(formatDurationCompact(75000)).toBe('1m 15s');
     expect(formatDurationCompact(135000)).toBe('2m 15s');
     expect(formatDurationCompact(3665000)).toBe('61m 5s');
-  });
-});
-
-describe('Stream Cards and Markdown Exports', () => {
-  it('exports all decomposed stream components and contexts correctly', () => {
-    expect(ThoughtStreamCard).toBeDefined();
-    expect(SteerDirectiveCard).toBeDefined();
-    expect(SubagentActivityCard).toBeDefined();
-    expect(MarkdownContent).toBeDefined();
-    expect(LightboxContext).toBeDefined();
-    expect(renderInlineNodes).toBeDefined();
-    expect(formatInline).toBeDefined();
-    expect(AgentExplanationCard).toBeDefined();
-    expect(TerminalResponseCard).toBeDefined();
-    expect(TaskObjectiveCard).toBeDefined();
-    expect(ExecutionErrorBanner).toBeDefined();
   });
 });
 

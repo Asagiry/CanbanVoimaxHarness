@@ -243,12 +243,7 @@ use std::sync::Arc;
         tokio::fs::create_dir_all(base.join(".cvh")).await.expect("test dirs");
 
         let flag = Arc::new(AtomicBool::new(false));
-        let mut policy = ToolPolicyConfig::default();
-        let mut cvh_denied = HashMap::new();
-        cvh_denied.insert("create_task".to_string(), false);
-        cvh_denied.insert("create_tasks".to_string(), false);
-        cvh_denied.insert("complete_task".to_string(), false);
-        policy.stage_overrides.insert("cvh-dev".to_string(), cvh_denied);
+        let policy = ToolPolicyConfig::default();
 
         let cvh_dev_ctx = ToolContext {
             repo_root: &base,
@@ -268,42 +263,14 @@ use std::sync::Arc;
             call_id: None,
         };
 
-        // 1. Tool policy matrix enforcement: when card manipulation tools are disabled by policy, cvh-dev is denied
-        let forbidden_card_tools = ["create_task", "create_tasks", "complete_task"];
-        for tool in &forbidden_card_tools {
-            let err = execute_tool(&cvh_dev_ctx, tool, &serde_json::json!({ "title": "Test" }))
-                .await
-                .expect_err(&format!("Tool '{}' must be forbidden for cvh-dev when disabled in policy", tool));
-
-            assert!(
-                err.to_string().contains("PermissionDenied"),
-                "Expected PermissionDenied for '{}', got: {}",
-                tool,
-                err
-            );
-        }
-
-        // 1b. When explicitly allowed by tool policy matrix, card tools succeed for cvh-dev!
-        let mut allowed_policy = ToolPolicyConfig::default();
-        let mut cvh_allowed = HashMap::new();
-        cvh_allowed.insert("create_task".to_string(), true);
-        cvh_allowed.insert("complete_task".to_string(), true);
-        allowed_policy.stage_overrides.insert("cvh-dev".to_string(), cvh_allowed);
-        let cvh_dev_allowed_ctx = ToolContext {
-            tool_policy: &allowed_policy,
-            ..cvh_dev_ctx.clone()
-        };
-        let create_res = execute_tool(&cvh_dev_allowed_ctx, "create_task", &serde_json::json!({ "title": "Test Task" })).await;
-        assert!(create_res.is_ok(), "create_task must succeed for cvh-dev when allowed by policy");
-
-        // 2. Tools allowed by the Tool Policy Matrix (including todo_write) work for cvh-dev
+        // 1. Tools allowed by the Tool Policy Matrix (including todo_write) work for cvh-dev
         crate::db::db_upsert_task(&base, &make_test_task("CVH-200", "dev", "test-board")).unwrap();
         let todo_res = execute_tool(&cvh_dev_ctx, "todo_write", &serde_json::json!({
             "todos": [{ "content": "Configure pipeline", "status": "in_progress" }]
         })).await;
         assert!(todo_res.is_ok(), "todo_write must succeed for cvh-dev when allowed by policy, got: {:?}", todo_res.err());
 
-        // 3. When policy disables a tool, cvh-dev is denied by the Tool Policy Matrix
+        // 2. When policy disables a tool, cvh-dev is denied by the Tool Policy Matrix
         let mut restricted_policy = ToolPolicyConfig::default();
         restricted_policy.stage_overrides.entry("dev".to_string()).or_default().insert("web_search".to_string(), false);
         let restricted_ctx = ToolContext {

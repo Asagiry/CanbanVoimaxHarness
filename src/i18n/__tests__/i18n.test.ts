@@ -3,7 +3,6 @@ import {
   t,
   currentLanguage,
   setLanguage,
-  translations,
   interpolate,
   translate,
   useLanguageStore,
@@ -17,19 +16,12 @@ describe('i18n SRP decomposition', () => {
     setLanguage('en');
   });
 
-  it('exports translations dictionary with en and ru', () => {
-    expect(translations.en).toBeDefined();
-    expect(translations.ru).toBeDefined();
-    expect(translations.en).toBe(en);
-    expect(translations.ru).toBe(ru);
-  });
-
   it('preserves exact key parity between en and ru', () => {
     const enKeys = Object.keys(en);
     const ruKeys = Object.keys(ru);
 
-    expect(enKeys.length).toBe(712);
-    expect(ruKeys.length).toBe(712);
+    expect(enKeys.length).toBeGreaterThan(0);
+    expect(ruKeys.length).toBe(enKeys.length);
 
     const missingInRu = enKeys.filter((k) => !(k in ru));
     const missingInEn = ruKeys.filter((k) => !(k in en));

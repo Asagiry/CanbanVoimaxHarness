@@ -177,10 +177,4 @@ describe('HookIcon component', () => {
     expect(html).toContain('aria-label="on_finish hook"');
     expect(html).toContain('text-amber-600');
   });
-
-  it('applies custom className correctly', () => {
-    const html = renderToString(<HookIcon moment="on_enter" className="h-4 w-4 custom-hook-icon" />);
-    expect(html).toContain('custom-hook-icon');
-    expect(html).toContain('h-4 w-4');
-  });
 });

@@ -146,6 +146,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[parent]).await.expect("save parent");
 
@@ -328,6 +329,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         // Parent CVH-300.1 waiting on Child CVH-300.1.1
@@ -366,6 +368,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         // Child CVH-300.1.1 running in dev
@@ -404,6 +407,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
 
         save_tasks_to_disk(&base, &[gp, parent, child]).await.expect("save tasks");
@@ -569,6 +573,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[parent_task]).await.expect("save parent task");
 
@@ -856,6 +861,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
             },
             Task {
                 id: "CVH-500.1".to_string(),
@@ -892,6 +898,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
             },
             Task {
                 id: "CVH-501".to_string(),
@@ -928,6 +935,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
             },
             Task {
                 id: "CVH-501.1".to_string(),
@@ -964,6 +972,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
             },
         ];
 
@@ -1069,6 +1078,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         let child_active = Task {
             id: "CVH-600.1".to_string(),
@@ -1105,6 +1115,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&tmp, &[parent_active, child_active]).await.expect("save active tasks");
 
@@ -1377,6 +1388,7 @@ use std::path::PathBuf;
             project_path: None,
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
         };
         save_tasks_to_disk(&base, &[parent]).await.expect("save parent");
 
@@ -1570,6 +1582,7 @@ use std::path::PathBuf;
             project_path: None,
             stage_durations: None,
             total_elapsed: None,
+            collapsed: None,
         };
         save_tasks_to_disk(&base, &[parent]).await.expect("save parent");
 
@@ -1675,6 +1688,7 @@ use std::path::PathBuf;
             project_path: None,
             stage_durations: None,
             total_elapsed: None,
+            collapsed: None,
         };
         save_tasks_to_disk(&base, &[parent]).await.expect("save parent");
 

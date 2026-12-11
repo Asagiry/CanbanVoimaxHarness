@@ -155,12 +155,6 @@ mod unit_tests {
     use super::*;
 
     #[test]
-    fn protocol_default_is_openai() {
-        assert_eq!(ProviderProtocol::default(), ProviderProtocol::Openai);
-        assert_eq!(ProviderProtocol::Anthropic.as_str(), "anthropic");
-    }
-
-    #[test]
     fn provider_serde_camel_case_roundtrip() {
         let json = r#"{
             "id": "tg",

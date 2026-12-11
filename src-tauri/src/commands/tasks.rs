@@ -98,6 +98,7 @@ pub async fn update_task(
     description: Option<String>,
     status: Option<String>,
     verdict: Option<String>,
+    collapsed: Option<bool>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Task, String> {
@@ -110,6 +111,7 @@ pub async fn update_task(
         description,
         status,
         verdict,
+        collapsed,
         app_handle,
         state,
     )
@@ -133,6 +135,7 @@ pub async fn move_task_stage(
     verdict: Option<String>,
     handover_summary: Option<String>,
     board_id: Option<String>,
+    skip_hooks: Option<bool>,
     app_handle: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<Task, String> {
@@ -142,6 +145,7 @@ pub async fn move_task_stage(
         verdict,
         handover_summary,
         board_id,
+        skip_hooks,
         app_handle,
         state,
     )
@@ -172,6 +176,11 @@ pub async fn advance_task(
 #[tauri::command]
 pub fn focus_main_window(app: AppHandle) -> Result<(), String> {
     runner::focus_main_window(app)
+}
+
+#[tauri::command]
+pub fn open_external_url(url: String) -> Result<(), String> {
+    runner::open_external_url(url)
 }
 
 #[tauri::command]

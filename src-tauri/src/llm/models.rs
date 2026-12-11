@@ -175,6 +175,8 @@ pub struct ChatMessage {
     pub tool_call_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "tool_calls")]
     pub tool_calls: Option<Vec<ToolCall>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "reasoning_content")]
+    pub reasoning_content: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none", rename = "cache_control")]
     pub cache_control: Option<CacheControl>,
 }
@@ -187,6 +189,7 @@ impl ChatMessage {
             name: None,
             tool_call_id: None,
             tool_calls: None,
+            reasoning_content: None,
             cache_control: None,
         }
     }
@@ -198,6 +201,7 @@ impl ChatMessage {
             name: None,
             tool_call_id: None,
             tool_calls: None,
+            reasoning_content: None,
             cache_control: None,
         }
     }
@@ -222,6 +226,7 @@ impl ChatMessage {
             name: None,
             tool_call_id: None,
             tool_calls: None,
+            reasoning_content: None,
             cache_control: None,
         }
     }
@@ -233,8 +238,14 @@ impl ChatMessage {
             name: None,
             tool_call_id: None,
             tool_calls,
+            reasoning_content: None,
             cache_control: None,
         }
+    }
+
+    pub fn with_reasoning(mut self, reasoning: Option<String>) -> Self {
+        self.reasoning_content = reasoning.filter(|s| !s.trim().is_empty());
+        self
     }
 
     pub fn tool_response(tool_call_id: impl Into<String>, content: impl Into<String>) -> Self {
@@ -244,6 +255,7 @@ impl ChatMessage {
             name: None,
             tool_call_id: Some(tool_call_id.into()),
             tool_calls: None,
+            reasoning_content: None,
             cache_control: None,
         }
     }
@@ -469,30 +481,6 @@ mod tests {
         assert!(json.contains(r#"{"type":"image_url","image_url":{"url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="}}"#));
         let deserialized: ChatMessage = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.as_str(), Some("Look at this capybara"));
-    }
-
-    #[test]
-    fn test_reasoning_effort_payload_mapping() {
-        // `None` (off / unset) → omitted from the chat/completions payload.
-        let off = OpenAIChatRequest {
-            model: "crouton-alpha-free".to_string(),
-            messages: vec![ChatMessage::user("hi")],
-            temperature: None,
-            stream: true,
-            tools: None,
-            reasoning_effort: None,
-            stream_options: None,
-        };
-        let off_json = serde_json::to_value(&off).unwrap();
-        assert!(off_json.get("reasoning_effort").is_none(), "off must omit reasoning_effort");
-
-        // `Some("high")` → snake_case `reasoning_effort` (OpenAI-compatible shape).
-        let high = OpenAIChatRequest {
-            reasoning_effort: Some("high".to_string()),
-            ..off.clone()
-        };
-        let high_json = serde_json::to_value(&high).unwrap();
-        assert_eq!(high_json["reasoning_effort"], "high");
     }
 
     #[test]

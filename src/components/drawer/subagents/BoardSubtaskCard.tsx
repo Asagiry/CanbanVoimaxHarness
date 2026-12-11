@@ -1,4 +1,5 @@
-import { GitBranch, Square, Clock, Layers } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { GitBranch, Square, Clock, Layers, RotateCcw } from 'lucide-react';
 import type { SubagentInfo } from '../../../types';
 import type { AgentPersonaInfo } from '../../../stores/cortex/types';
 import type { Language } from '../../../stores/languageStore';
@@ -18,6 +19,19 @@ export function BoardSubtaskCard({ sub, agentPersonas, language }: BoardSubtaskC
   const { t } = useTranslation();
   const closeSubagent = useDrawerStore((s) => s.closeSubagent);
   const openDrawer = useDrawerStore((s) => s.openDrawer);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (sub.status !== 'running') return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [sub.status]);
+
+  const effectiveDurationMs =
+    sub.status === 'running' && sub.createdAt
+      ? Math.max(sub.durationMs || 0, now - sub.createdAt)
+      : sub.durationMs;
 
   const matchedPersona = agentPersonas.find(
     (p) => p.role.toLowerCase() === (sub.role || '').toLowerCase()
@@ -90,9 +104,25 @@ export function BoardSubtaskCard({ sub, agentPersonas, language }: BoardSubtaskC
               <span className="h-2 w-2 rounded-full bg-red-500 shrink-0" />
             </span>
           ) : (
-            <span className="flex items-center justify-center h-5 w-5">
-              <span className="h-2 w-2 rounded-full bg-[#a1a1aa] dark:bg-[#52525b] shrink-0" />
-            </span>
+            <div className="flex items-center gap-1">
+              {sub.status === 'finished' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useBoardStore.getState().updateTask(sub.id, { status: 'idle', collapsed: false, completedAt: undefined });
+                  }}
+                  title={language === 'ru' ? 'Вернуть на доску' : 'Restore to board'}
+                  aria-label={language === 'ru' ? 'Вернуть на доску' : 'Restore to board'}
+                  className="flex items-center justify-center h-5 w-5 rounded text-[#64748b] hover:text-[#0284c7] dark:hover:text-[#38bdf8] hover:bg-[#e0f2fe] dark:hover:bg-[#0c4a6e]/40 transition cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="h-3 w-3 block shrink-0" />
+                </button>
+              )}
+              <span className="flex items-center justify-center h-5 w-5">
+                <span className="h-2 w-2 rounded-full bg-[#a1a1aa] dark:bg-[#52525b] shrink-0" />
+              </span>
+            </div>
           )}
         </div>
       </div>
@@ -112,7 +142,7 @@ export function BoardSubtaskCard({ sub, agentPersonas, language }: BoardSubtaskC
             <div className="flex items-center space-x-1">
               <Clock className="h-3 w-3 block shrink-0 text-[#a1a1aa] dark:text-[#52525b]" />
               <span className="tabular-nums">
-                {formatDuration(sub.durationMs, sub.status === 'running')}
+                {formatDuration(effectiveDurationMs, sub.status === 'running')}
               </span>
             </div>
             <div className="flex items-center space-x-1">

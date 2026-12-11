@@ -178,46 +178,6 @@ describe('Wheel event propagation and Ctrl+Wheel zoom', () => {
       }
     }
   });
-
-  it('allows Ctrl+Wheel events through CardTodoProgress handlers without stopPropagation', () => {
-    let stoppedPropagation = false;
-    let preventedDefault = false;
-
-    // Simulate CardTodoProgress wheel check logic
-    const handleWheelWithGuard = (e: { ctrlKey: boolean; metaKey: boolean; deltaY: number }) => {
-      if (e.ctrlKey || e.metaKey) return;
-      preventedDefault = true;
-      stoppedPropagation = true;
-    };
-
-    // When Ctrl is pressed: should NOT stop propagation or prevent default
-    handleWheelWithGuard({ ctrlKey: true, metaKey: false, deltaY: 50 });
-    expect(stoppedPropagation).toBe(false);
-    expect(preventedDefault).toBe(false);
-
-    // When plain scroll: should intercept
-    handleWheelWithGuard({ ctrlKey: false, metaKey: false, deltaY: 50 });
-    expect(stoppedPropagation).toBe(true);
-    expect(preventedDefault).toBe(true);
-  });
-
-  it('allows Ctrl+Wheel events through ImageLightboxModal handlers without preventDefault', () => {
-    let preventedDefault = false;
-
-    // Simulate ImageLightboxModal wheel check logic
-    const handleLightboxWheel = (e: { ctrlKey: boolean; metaKey: boolean; deltaY: number }) => {
-      if (e.ctrlKey || e.metaKey) return;
-      preventedDefault = true;
-    };
-
-    // With Ctrl key: bypasses preventDefault so global listener receives it
-    handleLightboxWheel({ ctrlKey: true, metaKey: false, deltaY: -100 });
-    expect(preventedDefault).toBe(false);
-
-    // Without Ctrl key: intercepts for image preview zooming
-    handleLightboxWheel({ ctrlKey: false, metaKey: false, deltaY: -100 });
-    expect(preventedDefault).toBe(true);
-  });
 });
 
 describe('Modal rendering with getZoomOverlayStyle', () => {

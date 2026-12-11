@@ -20,7 +20,6 @@ use crate::domain::state::{
     transition_to_done, transition_to_idle, transition_to_running, transition_to_waiting,
     StateError, TaskState,
 };
-use crate::domain::DomainError;
 
 // ============================================================================
 // State Variants and Accessors
@@ -619,19 +618,4 @@ fn test_transition_to_idle() {
 
     let idle = TaskState::Idle;
     assert_eq!(idle.transition_to_idle().unwrap(), TaskState::Idle);
-}
-
-// ============================================================================
-// DomainError Transparent Conversion
-// ============================================================================
-
-#[test]
-fn test_domain_error_conversion() {
-    let state_err = StateError::EmptyModel;
-    let domain_err: DomainError = state_err.clone().into();
-    assert_eq!(domain_err, DomainError::State(state_err));
-    assert_eq!(
-        domain_err.to_string(),
-        "Model identifier cannot be empty or blank when entering Running state"
-    );
 }

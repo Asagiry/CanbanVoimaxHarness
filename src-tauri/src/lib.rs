@@ -125,6 +125,7 @@ pub fn run() {
             advance_task,
             show_system_notification,
             focus_main_window,
+            open_external_url,
             run_agent,
             abort_agent,
             get_active_sessions,

@@ -82,6 +82,7 @@ export interface KanbanTask {
   coverImage?: string;
   hookStates?: TaskHookStates;
   projectPath?: string;
+  collapsed?: boolean;
 }
 
 /**
@@ -159,6 +160,7 @@ export interface BackendTaskDTO {
   verdictNote?: string;
   hookStates?: TaskHookStates;
   hook_states?: TaskHookStates;
+  collapsed?: boolean;
 }
 
 /**

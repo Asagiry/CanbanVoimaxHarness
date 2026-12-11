@@ -30,9 +30,17 @@ async fn resolve_diff_merge_base(
 ) -> Option<String> {
     let mut candidates: Vec<String> = Vec::new();
     if let Some(base) = task.and_then(|t| t.base_branch.as_deref()).map(str::trim).filter(|s| !s.is_empty()) {
+        if !base.starts_with("origin/") {
+            candidates.push(format!("origin/{}", base));
+        }
         candidates.push(base.to_string());
     }
-    for def in ["main", "master", "production", "develop"] {
+    for def in [
+        "origin/main", "main",
+        "origin/master", "master",
+        "origin/production", "production",
+        "origin/develop", "develop",
+    ] {
         if !candidates.iter().any(|c| c == def) {
             candidates.push(def.to_string());
         }
@@ -44,8 +52,9 @@ async fn resolve_diff_merge_base(
             continue;
         }
         if let Some(mb) = run_git_stdout(workdir, &["merge-base", &cand, "HEAD"]).await {
-            if !mb.is_empty() && mb != head_sha {
-                return Some(mb);
+            if !mb.is_empty() {
+                // If HEAD sits directly on the resolved base branch, there are no committed branch changes yet.
+                return if mb == head_sha { None } else { Some(mb) };
             }
         }
     }

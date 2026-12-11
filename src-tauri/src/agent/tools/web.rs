@@ -106,12 +106,56 @@ pub async fn validate_public_url(url_str: &str) -> Result<reqwest::Url> {
     Ok(parsed)
 }
 
-pub async fn execute_web_search(_ctx: &ToolContext<'_>, args: &serde_json::Value) -> Result<String> {
+pub async fn execute_web_search(ctx: &ToolContext<'_>, args: &serde_json::Value) -> Result<String> {
     let query = args
         .get("query")
         .and_then(|v| v.as_str())
         .context("Missing required parameter 'query'")?;
-    let limit = args.get("limit").and_then(|v| v.as_u64()).unwrap_or(5) as usize;
+    let settings = ctx.tool_policy.tool_settings.get("web_search");
+    let default_limit = settings
+        .and_then(|v| v.get("limit"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(5) as usize;
+    let limit = args
+        .get("limit")
+        .and_then(|v| v.as_u64())
+        .map(|v| v as usize)
+        .unwrap_or(default_limit)
+        .clamp(1, 20);
+    let provider = settings
+        .and_then(|v| v.get("provider"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("gemini");
+    let api_key = settings
+        .and_then(|v| v.get("api_key"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var("GEMINI_API_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+        });
+    let model = settings
+        .and_then(|v| v.get("model"))
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("gemini-4-hydrogen");
+
+    if provider.eq_ignore_ascii_case("gemini") {
+        if let Some(key) = api_key {
+            return search_gemini_grounding(query, limit, &key, model).await;
+        }
+        let fallback = search_web(query, limit).await?;
+        if fallback.contains("No web records matched") {
+            bail!("web_search is set to 'gemini', but no API key is configured. Set it in Tool Policies -> web_search or GEMINI_API_KEY.");
+        }
+        return Ok(fallback);
+    }
+
     search_web(query, limit).await
 }
 
@@ -121,6 +165,120 @@ pub async fn execute_web_fetch(_ctx: &ToolContext<'_>, args: &serde_json::Value)
         .and_then(|v| v.as_str())
         .context("Missing required parameter 'url'")?;
     fetch_web_url(url).await
+}
+
+pub async fn search_gemini_grounding(
+    query: &str,
+    limit: usize,
+    api_key: &str,
+    model: &str,
+) -> Result<String> {
+    let endpoint = format!(
+        "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+        model.trim_start_matches("models/")
+    );
+    let body = serde_json::json!({
+        "contents": [{
+            "role": "user",
+            "parts": [{
+                "text": format!(
+                    "Search the web for: {}\nProvide a concise, factual summary with exact numbers/specs and relevant details.",
+                    query
+                )
+            }]
+        }],
+        "tools": [{ "google_search": {} }]
+    });
+
+    let resp = WEB_FETCH_CLIENT
+        .post(&endpoint)
+        .header("x-goog-api-key", api_key)
+        .json(&body)
+        .send()
+        .await
+        .context("Gemini Grounding request failed")?;
+
+    let status = resp.status();
+    let json: serde_json::Value = resp
+        .json()
+        .await
+        .context("Failed to parse Gemini Grounding JSON response")?;
+
+    if !status.is_success() {
+        let msg = json
+            .get("error")
+            .and_then(|e| e.get("message"))
+            .and_then(|m| m.as_str())
+            .unwrap_or("Unknown Gemini API error");
+        bail!("Gemini Grounding error ({}): {}", status, msg);
+    }
+
+    Ok(parse_gemini_grounding_response(&json, query, limit))
+}
+
+pub fn parse_gemini_grounding_response(
+    json: &serde_json::Value,
+    query: &str,
+    limit: usize,
+) -> String {
+    let candidate = json
+        .get("candidates")
+        .and_then(|c| c.as_array())
+        .and_then(|arr| arr.first());
+
+    let answer = candidate
+        .and_then(|c| c.get("content"))
+        .and_then(|c| c.get("parts"))
+        .and_then(|p| p.as_array())
+        .map(|parts| {
+            parts
+                .iter()
+                .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+
+    let mut sources = Vec::new();
+    let mut seen_urls = std::collections::HashSet::new();
+    if let Some(chunks) = candidate
+        .and_then(|c| c.get("groundingMetadata"))
+        .and_then(|g| g.get("groundingChunks"))
+        .and_then(|c| c.as_array())
+    {
+        for chunk in chunks {
+            if sources.len() >= limit {
+                break;
+            }
+            if let Some(web) = chunk.get("web") {
+                let uri = web.get("uri").and_then(|u| u.as_str()).unwrap_or("").trim();
+                if uri.is_empty() || !seen_urls.insert(uri.to_string()) {
+                    continue;
+                }
+                let title = web.get("title").and_then(|t| t.as_str()).unwrap_or(uri).trim();
+                sources.push(format!("- [{}]({})", title, uri));
+            }
+        }
+    }
+
+    if answer.is_empty() && sources.is_empty() {
+        return format!("Search completed for query '{}'. No web records matched.", query);
+    }
+
+    let mut out = String::new();
+    if !answer.is_empty() {
+        out.push_str(&answer);
+    }
+    if !sources.is_empty() {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str("### Sources\n");
+        out.push_str(&sources.join("\n"));
+    }
+    out
 }
 
 pub async fn search_web(query: &str, limit: usize) -> Result<String> {
@@ -404,5 +562,28 @@ mod tests {
         assert_eq!(parsed.len(), 0);
         let stripped = strip_html_block("<script>İ</script><p>Привет</p>", "script");
         assert_eq!(stripped, "<p>Привет</p>");
+    }
+
+    #[test]
+    fn test_parse_gemini_grounding_response_extracts_answer_and_unique_sources() {
+        let payload = serde_json::json!({
+            "candidates": [{
+                "content": { "parts": [{ "text": "Length: 4850 mm" }] },
+                "groundingMetadata": {
+                    "groundingChunks": [
+                        { "web": { "uri": "https://spec.example.com/1", "title": "Spec Sheet" } },
+                        { "web": { "uri": "https://spec.example.com/1", "title": "Duplicate" } },
+                        { "web": { "uri": "https://spec.example.com/2", "title": "Manual" } },
+                        { "web": { "uri": "https://spec.example.com/3", "title": "Extra" } }
+                    ]
+                }
+            }]
+        });
+        let out = parse_gemini_grounding_response(&payload, "car dimensions", 2);
+        assert!(out.contains("Length: 4850 mm"));
+        assert!(out.contains("- [Spec Sheet](https://spec.example.com/1)"));
+        assert!(out.contains("- [Manual](https://spec.example.com/2)"));
+        assert!(!out.contains("Duplicate"));
+        assert!(!out.contains("Extra"));
     }
 }

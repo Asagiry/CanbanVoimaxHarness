@@ -223,6 +223,105 @@ function ShellSelectorRow() {
   );
 }
 
+function WebSearchSettingsRows() {
+  const { toolSettings, setToolSetting } = useToolPolicyStore(
+    useShallow((s) => ({
+      toolSettings: s.toolSettings,
+      setToolSetting: s.setToolSetting,
+    })),
+  );
+  const provider = ((toolSettings['web_search']?.provider as string) || 'gemini') as 'gemini' | 'duckduckgo';
+  const apiKey = (toolSettings['web_search']?.api_key as string) || '';
+  const model = (toolSettings['web_search']?.model as string) || 'gemini-4-hydrogen';
+  const [showKey, setShowKey] = useState(false);
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3 text-xs pt-1.5 border-t border-[#ebebeb] dark:border-[#212126]">
+        <div className="min-w-0 flex-1">
+          <span className="text-[11px] font-mono text-[#171717] dark:text-[#f4f4f5] block">
+            Поисковый движок (Provider)
+          </span>
+          <span className="text-[10px] text-[#8f8f8f] dark:text-[#71717a] font-mono block">
+            {provider === 'gemini'
+              ? 'Google Gemini Search Grounding (нужен API ключ)'
+              : 'DuckDuckGo HTML/API (без ключа, возможны капчи)'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1 bg-[#f4f4f5] dark:bg-[#18181b] p-0.5 rounded border border-[#e4e4e7] dark:border-[#27272a] text-[10px] font-mono shrink-0">
+          {(['gemini', 'duckduckgo'] as const).map((p) => {
+            const active = provider === p;
+            return (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setToolSetting('web_search', 'provider', p)}
+                className={`px-2.5 py-0.5 rounded transition cursor-pointer font-medium ${
+                  active
+                    ? 'bg-white dark:bg-[#27272a] text-[#171717] dark:text-[#f4f4f5] shadow-xs border border-[#d4d4d8] dark:border-[#3f3f46]'
+                    : 'text-[#71717a] hover:text-[#171717] dark:hover:text-[#f4f4f5]'
+                }`}
+              >
+                {p}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {provider === 'gemini' && (
+        <>
+          <div className="flex items-center justify-between gap-3 text-xs pt-1.5 border-t border-[#ebebeb] dark:border-[#212126]">
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-mono text-[#171717] dark:text-[#f4f4f5] block">
+                Gemini API Key
+              </span>
+              <span className="text-[10px] text-[#8f8f8f] dark:text-[#71717a] font-mono block">
+                Если пусто — используется GEMINI_API_KEY из системы
+              </span>
+            </div>
+            <div className="flex items-center gap-1 shrink-0">
+              <input
+                type={showKey ? 'text' : 'password'}
+                value={apiKey}
+                onChange={(e) => setToolSetting('web_search', 'api_key', e.target.value)}
+                placeholder="AIza... / AQ..."
+                className="w-44 h-6 px-2 text-[11px] font-mono rounded border border-[#d4d4d8] dark:border-[#2c2c33] bg-white dark:bg-[#111114] text-[#171717] dark:text-[#f4f4f5] focus:outline-hidden focus:border-[#171717] dark:focus:border-[#f4f4f5]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowKey((v) => !v)}
+                className="px-2 h-6 rounded border border-[#d4d4d8] dark:border-[#2c2c33] bg-white dark:bg-[#18181b] text-[10px] font-mono text-[#666666] dark:text-[#a1a1aa] hover:text-[#171717] dark:hover:text-[#f4f4f5] cursor-pointer"
+              >
+                {showKey ? 'Скрыть' : 'Показать'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 text-xs pt-1.5 border-t border-[#ebebeb] dark:border-[#212126]">
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-mono text-[#171717] dark:text-[#f4f4f5] block">
+                Модель Gemini
+              </span>
+              <span className="text-[10px] text-[#8f8f8f] dark:text-[#71717a] font-mono block">
+                Например: gemini-2.5-flash или gemini-4-hydrogen
+              </span>
+            </div>
+            <input
+              type="text"
+              value={model}
+              onChange={(e) => setToolSetting('web_search', 'model', e.target.value)}
+              placeholder="gemini-4-hydrogen"
+              className="w-44 h-6 px-2 text-[11px] font-mono rounded border border-[#d4d4d8] dark:border-[#2c2c33] bg-white dark:bg-[#111114] text-[#171717] dark:text-[#f4f4f5] focus:outline-hidden focus:border-[#171717] dark:focus:border-[#f4f4f5] shrink-0"
+            />
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 export default function ToolParamsEditor({ toolId }: { toolId: string }) {
   const paramDefs = TOOL_PARAM_DEFS[toolId];
   const { t } = useTranslation();
@@ -244,6 +343,7 @@ export default function ToolParamsEditor({ toolId }: { toolId: string }) {
         <ToolParamRow key={param.key} toolId={toolId} param={param} />
       ))}
       {toolId === 'execute_command' && <ShellSelectorRow />}
+      {toolId === 'web_search' && <WebSearchSettingsRows />}
     </div>
   );
 }

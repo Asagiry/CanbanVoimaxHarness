@@ -65,6 +65,17 @@ export const TOOL_PARAM_DEFS: Record<string, ToolParamDef[]> = {
       unit: 'сек',
     },
   ],
+  web_search: [
+    {
+      key: 'limit',
+      label: 'Максимум результатов поиска',
+      defaultValue: 5,
+      min: 1,
+      max: 20,
+      step: 1,
+      unit: 'шт',
+    },
+  ],
 };
 
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
@@ -73,6 +84,7 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   subagent_bg: { max_concurrent: 3 },
   todo_write: { min_items: 3, max_items: 20 },
   execute_command: { timeout_sec: 180, shell: 'bash' },
+  web_search: { provider: 'gemini', api_key: '', model: 'gemini-4-hydrogen', limit: 5 },
 };
 
 export const DEFAULT_OVERRIDES: Record<string, Record<string, boolean>> = {

@@ -255,6 +255,7 @@ pub async fn internal_create_subtask_with_hook_states(
         project_path: Some(root.to_string_lossy().to_string()),
         stage_durations: None,
         total_elapsed: None,
+        collapsed: None,
     };
 
     let parent_task_clone = tasks[parent_idx].clone();
