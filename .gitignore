@@ -1,5 +1,6 @@
 # Rust / Cargo
 /target/
+/crates/*/target/
 **/*.rs.bk
 
 # Node.js
@@ -20,7 +21,8 @@ src-tauri/gen/
 # Toolchain & Worktrees
 .toolchain/
 worktrees/
-Python/
+Python/
+
 .agents/teamwork/
 
 # OS / IDE

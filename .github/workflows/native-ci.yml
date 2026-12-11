@@ -1,0 +1,33 @@
+name: Native Windows CI
+
+on:
+  push:
+    branches: ["feat/gpui-migration"]
+    paths: ["Cargo.*", "crates/**", ".github/workflows/native-ci.yml"]
+  pull_request:
+    branches: ["main"]
+    paths: ["Cargo.*", "crates/**", ".github/workflows/native-ci.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: swatinem/rust-cache@v2
+      - name: Verify no Tauri or WebView dependencies
+        run: |
+          $dependencies = cargo tree --workspace --locked --prefix none
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $legacy = $dependencies | Select-String '^(tauri(?:-[\w-]+)?|wry|webkit2gtk(?:-sys)?|webview2-com(?:-sys)?) '
+          if ($legacy) { throw "Unexpected legacy dependencies: $legacy" }
+      - name: Lint native workspace
+        run: cargo clippy --workspace --locked --all-targets
+      - run: cargo test --workspace --locked

@@ -74,7 +74,8 @@ CanbanVoimaxHarness/
 ## 4. Поэтапный план работ
 
 ### Фаза 0 — Подготовка и отвязка `cvh-core` от Tauri
-- [ ] Зафиксировать текущий рабочий Tauri-код в ветке/теге `archive/tauri-v1`, создать ветку `feat/gpui-migration`.
+- [x] Зафиксировать текущий рабочий Tauri-код в ветке `archive/tauri-v1`, создать ветку `feat/gpui-migration`.
+- [x] Добавить проверку Cargo-графа на зависимости Tauri, Wry и WebView в Windows CI.
 - [ ] Проверить тулчейн Windows для GPUI: MSVC Build Tools, `cmake --version`, `rustc --version` (`stable-x86_64-pc-windows-msvc`), проверить компиляцию минимального окна `gpui-kit` ("Hello Window").
 - [ ] Создать Cargo Workspace (`Cargo.toml`) и перенести `src-tauri/src/` → `crates/cvh-core/`.
 - [ ] Заменить `tauri::AppHandle` / `Emitter` во всех 55 файлах на `Arc<EventBus>` + `AppEvent`.
