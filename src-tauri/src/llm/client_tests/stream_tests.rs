@@ -391,4 +391,61 @@ fn redact_secrets_masks_bearer_and_api_keys() {
     let custom = crate::llm::client::redact_secrets("error with custom-secret-tok leaked", Some("custom-secret-tok"));
     assert!(!custom.contains("custom-secret-tok"));
     assert!(custom.contains("[REDACTED]"));
+
+    let aq = crate::llm::client::redact_secrets("failed with AQ.Ab8RN6DummyKeyValue1234567890", None);
+    assert!(!aq.contains("AQ.Ab8RN6DummyKeyValue1234567890"));
+    assert!(aq.contains("[REDACTED]"));
+}
+
+#[test]
+fn attach_tool_call_extra_content_preserves_signature_and_falls_back_on_gemini() {
+    let sig = serde_json::json!({
+        "google": { "thought_signature": "sig_live_123" }
+    });
+    super::super::remember_tool_call_extra_content("call_live_sig_1", sig.clone());
+
+    let mut payload = serde_json::json!({
+        "messages": [
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    { "id": "call_live_sig_1", "type": "function", "function": { "name": "todo_write", "arguments": "{}" } },
+                    { "id": "call_live_sig_2", "type": "function", "function": { "name": "glob", "arguments": "{}" } }
+                ]
+            },
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    { "id": "call_resumed_without_sig", "type": "function", "function": { "name": "read_file", "arguments": "{}" } }
+                ]
+            }
+        ]
+    });
+
+    super::super::attach_tool_call_extra_content(
+        &mut payload,
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+    );
+
+    // Live parallel batch: first tool call gets its real signature; sibling does not get a fake fallback.
+    assert_eq!(payload["messages"][0]["tool_calls"][0]["extra_content"], sig);
+    assert!(payload["messages"][0]["tool_calls"][1].get("extra_content").is_none());
+
+    // Resumed turn without a cached signature: Gemini endpoint gets documented fallback sentinel.
+    assert_eq!(
+        payload["messages"][1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"],
+        "skip_thought_signature_validator"
+    );
+
+    // Non-Gemini endpoint: resumed turn without cached signature is untouched.
+    let mut openai_payload = serde_json::json!({
+        "messages": [{
+            "role": "assistant",
+            "tool_calls": [
+                { "id": "call_openai_no_sig", "type": "function", "function": { "name": "read_file", "arguments": "{}" } }
+            ]
+        }]
+    });
+    super::super::attach_tool_call_extra_content(&mut openai_payload, "https://api.openai.com/v1");
+    assert!(openai_payload["messages"][0]["tool_calls"][0].get("extra_content").is_none());
 }

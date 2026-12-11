@@ -231,7 +231,7 @@ pub async fn is_subagent_task_id(
         let sessions = crate::agent::SUBAGENT_SESSIONS.lock().await;
         sessions.contains_key(p_trim) || sessions.values().any(|sess| {
             if let Ok(info) = sess.retry_info.try_lock() {
-                info.subagent_id == p_trim
+                info.subagent_id == p_trim || info.tool_call_id.as_deref() == Some(p_trim)
             } else {
                 false
             }
@@ -320,6 +320,7 @@ pub async fn abort_hierarchical_sessions(
                     let mut info = session.retry_info.lock().await;
                     if is_matching_subagent_key(&sid, p_trim)
                         || is_matching_subagent_key(&info.subagent_id, p_trim)
+                        || info.tool_call_id.as_deref() == Some(p_trim)
                     {
                         info.status = "aborted".to_string();
                         info.last_error = Some("Прервано пользователем".to_string());

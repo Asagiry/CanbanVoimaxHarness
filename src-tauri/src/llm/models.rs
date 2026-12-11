@@ -275,7 +275,9 @@ impl ChatMessage {
 pub struct ToolFunction {
     pub name: String,
     pub description: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Internal alias metadata; omitted from wire JSON because strict OpenAI-compatible
+    /// providers (e.g. Google Gemini) reject unknown fields on `tools[].function`.
+    #[serde(default, skip_serializing)]
     pub aliases: Vec<String>,
     pub parameters: serde_json::Value,
 }
@@ -412,6 +414,8 @@ pub struct OpenAIToolCallDelta {
     #[serde(rename = "type")]
     pub call_type: Option<String>,
     pub function: Option<OpenAIFunctionDelta>,
+    #[serde(default)]
+    pub extra_content: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -489,5 +493,32 @@ mod tests {
         };
         let high_json = serde_json::to_value(&high).unwrap();
         assert_eq!(high_json["reasoning_effort"], "high");
+    }
+
+    #[test]
+    fn test_tool_function_skips_aliases_on_serialize_but_deserializes() {
+        let tool = ToolDefinition::function_with_aliases(
+            "execute_command",
+            "Run shell",
+            vec!["bash".to_string(), "pwsh".to_string()],
+            serde_json::json!({"type": "object", "properties": {}}),
+        );
+        let serialized = serde_json::to_value(&tool).unwrap();
+        assert!(
+            serialized["function"].get("aliases").is_none(),
+            "aliases must not be sent on the wire to OpenAI-compatible endpoints"
+        );
+
+        let raw = serde_json::json!({
+            "type": "function",
+            "function": {
+                "name": "execute_command",
+                "description": "Run shell",
+                "aliases": ["bash"],
+                "parameters": {"type": "object", "properties": {}}
+            }
+        });
+        let parsed: ToolDefinition = serde_json::from_value(raw).unwrap();
+        assert_eq!(parsed.function.aliases, vec!["bash".to_string()]);
     }
 }

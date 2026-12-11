@@ -74,13 +74,15 @@ export function useSteerModelResolution(task: KanbanTask, selectableModels: stri
     : undefined;
 
   const modelId = activeSubagentId
-    ? (subConfig?.model || matchedPersona?.model || task.model || defaultModel)
+    ? (subConfig?.model || task.model || matchedPersona?.model || defaultModel)
     : (task.model || matchedPersona?.model || defaultModel);
 
   const pairProvider = activeSubagentId
     ? ((subConfig?.providerId ? providers.find((p) => p.id === subConfig.providerId) : undefined) ||
-        (matchedPersona?.providerId ? providers.find((p) => p.id === matchedPersona.providerId) : undefined) ||
-        (task.providerId ? providers.find((p) => p.id === task.providerId) : undefined) ||
+        (task.providerId && !subConfig?.model ? providers.find((p) => p.id === task.providerId) : undefined) ||
+        (matchedPersona?.providerId && !subConfig?.model && !task.model
+          ? providers.find((p) => p.id === matchedPersona.providerId)
+          : undefined) ||
         providers.find((p) => p.models.some((m) => m.id === modelId)) ||
         null)
     : ((task.providerId ? providers.find((p) => p.id === task.providerId) : undefined) ||

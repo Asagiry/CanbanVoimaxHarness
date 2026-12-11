@@ -24,7 +24,7 @@ static SECRET_REDACT_PATTERNS: LazyLock<Vec<(regex::Regex, &'static str)>> = Laz
         (r"(?i)(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}", "${1}[REDACTED]"),
         (r"(?i)((?:api[_-]?key|x-api-key|authorization|secret|password|token)\s*[:=]\s*['\x22]?)[^\s'\x22,;}{]{6,}", "${1}[REDACTED]"),
         (r"([?&](?:api_key|key|token)=)[^&\s]+", "${1}[REDACTED]"),
-        (r"\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b", "[REDACTED]"),
+        (r"\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{16,}|AQ\.[A-Za-z0-9_-]{16,}|gh[po]_[A-Za-z0-9]{16,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b", "[REDACTED]"),
     ];
     specs
         .into_iter()
@@ -42,6 +42,73 @@ pub fn redact_secrets(input: &str, extra_secret: Option<&str>) -> String {
         out = re.replace_all(&out, *rep).into_owned();
     }
     out
+}
+
+static TOOL_CALL_EXTRA_CONTENT: LazyLock<std::sync::Mutex<HashMap<String, serde_json::Value>>> =
+    LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+fn remember_tool_call_extra_content(call_id: &str, extra_content: serde_json::Value) {
+    if call_id.is_empty() || extra_content.is_null() {
+        return;
+    }
+    if let Ok(mut map) = TOOL_CALL_EXTRA_CONTENT.lock() {
+        if map.len() >= 2048 {
+            map.clear();
+        }
+        map.insert(call_id.to_string(), extra_content);
+    }
+}
+
+fn is_gemini_openai_endpoint(base_url: &str) -> bool {
+    reqwest::Url::parse(base_url)
+        .ok()
+        .and_then(|u| u.host_str().map(|h| h.to_ascii_lowercase()))
+        .is_some_and(|host| {
+            host == "generativelanguage.googleapis.com"
+                || host == "aiplatform.googleapis.com"
+                || host.ends_with("-aiplatform.googleapis.com")
+        })
+}
+
+fn attach_tool_call_extra_content(body_json: &mut serde_json::Value, base_url: &str) {
+    let is_gemini = is_gemini_openai_endpoint(base_url);
+    let Some(messages) = body_json.get_mut("messages").and_then(|v| v.as_array_mut()) else {
+        return;
+    };
+    let cache = TOOL_CALL_EXTRA_CONTENT.lock().ok();
+    for msg in messages {
+        let Some(tool_calls) = msg.get_mut("tool_calls").and_then(|v| v.as_array_mut()) else {
+            continue;
+        };
+        let mut any_has_extra = false;
+        for tc in tool_calls.iter_mut() {
+            if tc.get("extra_content").is_some_and(|v| !v.is_null()) {
+                any_has_extra = true;
+                continue;
+            }
+            let Some(call_id) = tc.get("id").and_then(|v| v.as_str()) else {
+                continue;
+            };
+            if let Some(extra) = cache.as_ref().and_then(|m| m.get(call_id)).cloned() {
+                if let Some(obj) = tc.as_object_mut() {
+                    obj.insert("extra_content".to_string(), extra);
+                    any_has_extra = true;
+                }
+            }
+        }
+        if is_gemini && !any_has_extra {
+            if let Some(first_tc) = tool_calls.first_mut().and_then(|v| v.as_object_mut()) {
+                first_tc.insert(
+                    "extra_content".to_string(),
+                    serde_json::json!({
+                        "google": {
+                            "thought_signature": "skip_thought_signature_validator"
+                        }
+                    }),
+                );
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -114,6 +181,7 @@ impl LlmClient {
                     obj.insert("reasoning_effort".to_string(), serde_json::json!("none"));
                 }
             }
+            attach_tool_call_extra_content(&mut v, base_url);
             v
         };
 
@@ -238,6 +306,7 @@ impl LlmClient {
     ) -> Result<Option<String>> {
         let mut stream = response.bytes_stream().eventsource();
         let mut tool_calls_in_progress: HashMap<usize, (String, String, String)> = HashMap::new();
+        let mut tool_call_extra_content: HashMap<usize, serde_json::Value> = HashMap::new();
         let mut next_tool_call_fallback: usize = 0;
         let mut first_chunk_sent = false;
         let mut streamed_reasoning_delta = false;
@@ -396,6 +465,9 @@ impl LlmClient {
                                                             entry.2.push_str(&args);
                                                         }
                                                     }
+                                                    if let Some(extra) = tc.extra_content.filter(|v| !v.is_null()) {
+                                                        tool_call_extra_content.insert(fresh, extra);
+                                                    }
                                                     continue;
                                                 }
                                             }
@@ -414,6 +486,9 @@ impl LlmClient {
                                             if let Some(args) = func.arguments {
                                                 entry.2.push_str(&args);
                                             }
+                                        }
+                                        if let Some(extra) = tc.extra_content.filter(|v| !v.is_null()) {
+                                            tool_call_extra_content.insert(idx, extra);
                                         }
                                     }
                                 }
@@ -470,6 +545,9 @@ impl LlmClient {
                 } else {
                     id
                 };
+                if let Some(extra) = tool_call_extra_content.remove(&idx) {
+                    remember_tool_call_extra_content(&call_id, extra);
+                }
                 let _ = tx
                     .send(StreamChunk::ToolCall {
                         id: call_id,

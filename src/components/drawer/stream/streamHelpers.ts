@@ -125,6 +125,20 @@ export function shouldSuppressExplanation(
 
 export { computeActivityDurations } from '../../../stores/drawer/drawerHelpers';
 
+const TODO_EXTRACT_CACHE_LIMIT = 256;
+const todoExtractCache = new Map<string, ExtractedTodosResult | null>();
+
+function cachedTryExtractTodos(text: string): ExtractedTodosResult | null {
+  const hit = todoExtractCache.get(text);
+  if (hit !== undefined) return hit;
+  const parsed = tryExtractTodos(text);
+  if (todoExtractCache.size >= TODO_EXTRACT_CACHE_LIMIT) {
+    todoExtractCache.clear();
+  }
+  todoExtractCache.set(text, parsed);
+  return parsed;
+}
+
 export interface ActivityFlag {
   isFinal: boolean;
   nearbyTodo: boolean;
@@ -207,7 +221,11 @@ export function computeActivityFlags(
       }
     }
 
-    const todoData = explanationText ? tryExtractTodos(explanationText) : null;
+    const isOutputLike = activity.type === 'output' || !activity.type;
+    const todoData =
+      isOutputLike && !isFinal && !suppressed && nearbyTodo[idx] && explanationText
+        ? cachedTryExtractTodos(explanationText)
+        : null;
 
     flags[idx] = { isFinal, nearbyTodo: nearbyTodo[idx], suppressed, todoData };
 

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import type { KanbanTask } from '../../types';
 import type { DrawerActivityItem } from '../../stores/drawerStore';
 import ImageLightboxModal from './ImageLightboxModal';
@@ -110,6 +110,21 @@ export default function DrawerActivityStream({
     handleFeedScroll,
   } = useActivityScroll(displayActivities, task?.id);
 
+  const INITIAL_VISIBLE_WINDOW = 80;
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_WINDOW);
+  const viewKey = activeSubagentId || task?.id;
+  useEffect(() => {
+    setVisibleLimit(INITIAL_VISIBLE_WINDOW);
+  }, [viewKey]);
+
+  const totalActivities = displayActivities?.length ?? 0;
+  const hiddenCount = Math.max(0, totalActivities - visibleLimit);
+  const startIdx = hiddenCount;
+  const visibleActivities = useMemo(
+    () => (hiddenCount > 0 ? displayActivities.slice(startIdx) : (displayActivities ?? [])),
+    [displayActivities, hiddenCount, startIdx]
+  );
+
   const handleToggleOutput = useCallback(
     (key: string, idx: number, total: number, activity?: DrawerActivityItem, isFinal?: boolean) =>
       toggleCollapsed(key, idx, total, activity, isFinal),
@@ -119,12 +134,6 @@ export default function DrawerActivityStream({
   return (
     <LightboxContext.Provider value={handleOpenLightbox}>
       <div className="relative flex-1 flex flex-col min-h-0 min-w-0 bg-[#fafafa] dark:bg-[#0b0b0e] overflow-hidden transition-colors">
-        {connectionWait && (
-          <div role="status" className="flex items-center gap-2 px-4 py-2 text-xs text-[#8f8f8f] dark:text-[#71717a]">
-            <WifiOff size={14} aria-hidden="true" className="shrink-0" />
-            <span>{t('drawer.waitingForConnection')}</span>
-          </div>
-        )}
         {runError && (
           <ExecutionErrorBanner
             error={runError}
@@ -157,7 +166,20 @@ export default function DrawerActivityStream({
               />
             )}
 
-            {(displayActivities ?? []).map((activity, idx) => {
+            {hiddenCount > 0 && (
+              <div className="flex justify-center py-1">
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((n) => n + INITIAL_VISIBLE_WINDOW)}
+                  className="px-3 py-1 rounded-md border border-[#ebebeb] dark:border-[#2c2c33] bg-white dark:bg-[#17171b] hover:bg-[#f4f4f5] dark:hover:bg-[#1e1e23] text-xs font-mono text-[#666666] dark:text-[#a1a1aa] transition-colors cursor-pointer"
+                >
+                  Show earlier ({hiddenCount} more)
+                </button>
+              </div>
+            )}
+
+            {visibleActivities.map((activity, localIdx) => {
+              const idx = startIdx + localIdx;
               const key = activityCollapseKey(activity, idx);
               const nextActivity = displayActivities[idx + 1];
               const currentBatch = activity?.tool?.batch;
@@ -190,6 +212,16 @@ export default function DrawerActivityStream({
                 />
               );
             })}
+
+            {connectionWait && (
+              <div
+                role="status"
+                className="flex items-center gap-2 py-1 text-xs text-[#8f8f8f] dark:text-[#71717a] animate-silk-entrance motion-reduce:animate-none"
+              >
+                <WifiOff size={14} aria-hidden="true" className="shrink-0" />
+                <span>{t('drawer.waitingForConnection')}</span>
+              </div>
+            )}
           </div>
         </div>
 

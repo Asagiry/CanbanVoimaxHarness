@@ -1,6 +1,19 @@
 import type { DrawerActivityItem } from '../../../stores/drawerStore';
 import type { ToolExecution } from '../../../types';
 
+const paramsKeyCache = new WeakMap<object, string>();
+
+function cachedParamsKey(params: unknown): string {
+  if (params && typeof params === 'object') {
+    const cached = paramsKeyCache.get(params);
+    if (cached !== undefined) return cached;
+    const serialized = JSON.stringify(params);
+    paramsKeyCache.set(params, serialized);
+    return serialized;
+  }
+  return JSON.stringify(params);
+}
+
 export function resolveActivityToolName(tool: ToolExecution | undefined): string | undefined {
   if (!tool) return undefined;
   const legacy = tool as unknown as { name?: string; tool?: string };
@@ -146,7 +159,7 @@ export function filterDisplayActivities(
           if (prev?.type !== 'tool' || !prev.tool) return false;
           const prevName = resolveActivityToolName(prev.tool);
           if (!prevName || prevName !== tName) return false;
-          return JSON.stringify(prev.tool.params) === JSON.stringify(act.tool?.params);
+          return cachedParamsKey(prev.tool.params) === cachedParamsKey(act.tool?.params);
         });
         if (isDuplicate) {
           continue;

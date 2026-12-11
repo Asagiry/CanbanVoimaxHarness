@@ -78,7 +78,6 @@ pub async fn drain_pending_steers(
     cursor: &mut i64,
     close_if_empty: bool,
 ) -> Result<(bool, bool)> {
-    use crate::agent::sanitizer::is_dialog_item_replayable;
     let steering = Arc::clone(&config.steering);
     let repo_root = config.repo_root.clone();
     let task_id = config.task_id.clone();
@@ -92,15 +91,16 @@ pub async fn drain_pending_steers(
             .map_err(|_| anyhow::anyhow!("Steering queue lock poisoned"))?;
         let end = crate::db::context_dialog_cursor(&repo_root, &task_id)
             .map_err(anyhow::Error::msg)?;
+        // Live turn steering must only inject new user/steer messages — never replay
+        // `output`/`assistant`/`tool` rows already present in memory (which would append
+        // phantom assistant messages and trigger the Gemini TASK RESUMED guard in a loop).
         let pending: Vec<_> =
             crate::db::load_dialog_items_between(&repo_root, &task_id, cur, end)
                 .map_err(anyhow::Error::msg)?
                 .into_iter()
-                .filter(is_dialog_item_replayable)
+                .filter(|item| matches!(item.item_type.as_str(), "user" | "steer"))
                 .collect();
-        let user_instruction = pending
-            .iter()
-            .any(|item| matches!(item.item_type.as_str(), "user" | "steer"));
+        let user_instruction = !pending.is_empty();
         append_messages_from_dialog(&mut snapshot, "", &pending);
         let delta = snapshot.split_off(before);
         let appended = !delta.is_empty();

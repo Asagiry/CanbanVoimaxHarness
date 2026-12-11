@@ -36,19 +36,50 @@ export function useAgentExecution({
   const appendOutput = useDrawerStore((s) => s.appendOutput);
   const setActiveAgentTask = useDrawerStore((s) => s.setActiveAgentTask);
 
-  const isAuthoritativeSessionRunning = useAgentSessionStore((s) => {
-    if (!activeTaskId) return false;
-    if (s.isSessionRunning(activeTaskId)) return true;
-    if (activeSubagentId && s.isSessionRunning(activeSubagentId)) return true;
-    return false;
-  });
-
-  const hasRunningTool = Boolean(
-    activeTaskTools?.some((t) => t.status === 'running') ||
-    (activeSubagentId && activeSubagentTools?.some((t) => t.status === 'running'))
+  const resolvedActiveSubagentId = useDrawerStore((s) =>
+    activeSubagentId ? (s.toolIdToSubagentId[activeSubagentId] || activeSubagentId) : null
   );
 
-  const isRunning = task.status === 'running' || isAuthoritativeSessionRunning || isAgentActive || hasRunningTool;
+  const activeSubagentStoreRunning = useDrawerStore((s) => {
+    if (!activeSubagentId || !activeTaskId) return false;
+    const list = s.subagents[activeTaskId] || [];
+    return list.some(
+      (sub) =>
+        (sub.id === activeSubagentId ||
+          sub.id === resolvedActiveSubagentId ||
+          sub.toolCallId === activeSubagentId) &&
+        sub.status === 'running'
+    );
+  });
+
+  const isAuthoritativeSessionRunning = useAgentSessionStore((s) => {
+    if (activeSubagentId) {
+      return Boolean(
+        s.isSessionRunning(activeSubagentId) ||
+        (resolvedActiveSubagentId && s.isSessionRunning(resolvedActiveSubagentId))
+      );
+    }
+    if (!activeTaskId) return false;
+    return s.isSessionRunning(activeTaskId);
+  });
+
+  const activeBoardSubtask = activeSubagentId
+    ? subtasks.find((s) => s.id === activeSubagentId || s.id === resolvedActiveSubagentId)
+    : undefined;
+
+  const hasRunningTool = activeSubagentId
+    ? Boolean(activeSubagentTools?.some((t) => t.status === 'running'))
+    : Boolean(activeTaskTools?.some((t) => t.status === 'running'));
+
+  const isRunning = activeSubagentId
+    ? Boolean(
+        activeBoardSubtask?.status === 'running' ||
+        activeSubagentStoreRunning ||
+        isAuthoritativeSessionRunning ||
+        isAgentActive ||
+        hasRunningTool
+      )
+    : task.status === 'running' || isAuthoritativeSessionRunning || isAgentActive || hasRunningTool;
 
   const handleRunAgent = async () => {
     setRunError(null);
@@ -81,6 +112,10 @@ export function useAgentExecution({
         }
         setActiveAgentTask(activeSubagentId, false);
         setActiveAgentTask(resolvedSubagentId, false);
+        useDrawerStore.getState().updateSubagentStatus(activeSubagentId, 'stopped', 'Прервано пользователем');
+        if (resolvedSubagentId !== activeSubagentId) {
+          useDrawerStore.getState().updateSubagentStatus(resolvedSubagentId, 'stopped', 'Прервано пользователем');
+        }
 
         const boardSub = subtasks.find((s) => s.id === activeSubagentId || s.id === resolvedSubagentId);
         if (boardSub) {
@@ -234,6 +269,10 @@ export function useAgentExecution({
         setRunError(errMsg);
         setActiveAgentTask(activeSubagentId, false);
         setActiveAgentTask(resolvedSubagentId, false);
+        useDrawerStore.getState().updateSubagentStatus(activeSubagentId, 'stopped', 'Прервано пользователем');
+        if (resolvedSubagentId !== activeSubagentId) {
+          useDrawerStore.getState().updateSubagentStatus(resolvedSubagentId, 'stopped', 'Прервано пользователем');
+        }
         return false;
       }
     }

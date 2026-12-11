@@ -83,8 +83,10 @@ function ActivityItemInner({
         [tool, durationMs]
       );
       card = (
-        <div className="relative animate-silk-entrance motion-reduce:animate-none activity-card-cv">
-          <ToolExecutionCard tool={toolWithDuration} isExpanded={isExpanded} onToggleExpanded={onToggleExpanded} />
+        <div className="relative animate-silk-entrance motion-reduce:animate-none">
+          <div className="activity-card-cv">
+            <ToolExecutionCard tool={toolWithDuration} isExpanded={isExpanded} onToggleExpanded={onToggleExpanded} />
+          </div>
           {hasNextInBatch && (
             <div
               data-testid="batch-chain-connector"
@@ -184,7 +186,15 @@ function areEqual(prev: ActivityItemProps, next: ActivityItemProps): boolean {
   if (prev.durationMs !== next.durationMs) return false;
   if (prev.hasNextInBatch !== next.hasNextInBatch) return false;
   if (prev.taskId !== next.taskId) return false;
-  if (prev.flag !== next.flag) return false;
+  if (
+    (prev.flag?.isFinal ?? false) !== (next.flag?.isFinal ?? false) ||
+    (prev.flag?.nearbyTodo ?? false) !== (next.flag?.nearbyTodo ?? false) ||
+    (prev.flag?.suppressed ?? false) !== (next.flag?.suppressed ?? false) ||
+    Boolean(prev.flag?.todoData && !prev.flag.todoData.leadingText) !==
+      Boolean(next.flag?.todoData && !next.flag.todoData.leadingText)
+  ) {
+    return false;
+  }
   if (prev.activity?.type !== next.activity?.type) return false;
   if (prev.activity?.tool?.toolName !== next.activity?.tool?.toolName) return false;
   if (prev.activity?.tool?.id !== next.activity?.tool?.id) return false;

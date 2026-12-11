@@ -153,4 +153,37 @@ describe('resolveCardModel', () => {
       providerName: 'P1',
     });
   });
+
+  it('returns undefined for intake/terminal columns (backlog, ready, done)', () => {
+    const providers = [provider('p1', 'OpenCode Go', [{ id: 'beam-free' }])];
+    expect(
+      resolveCardModel(
+        task({ stageId: 'backlog' }),
+        column({ id: 'backlog', isIntake: true, persona: undefined }),
+        undefined,
+        'beam-free',
+        providers,
+        'OpenCode Go',
+      )
+    ).toBeUndefined();
+    expect(
+      resolveCardModel(
+        task({ stageId: 'ready', providerId: 'p1', model: 'beam-free' }),
+        column({ id: 'ready', terminal: true, persona: undefined }),
+        undefined,
+        'beam-free',
+        providers,
+        'OpenCode Go',
+      )
+    ).toBeUndefined();
+    expect(
+      resolveCardModel(
+        task({ stageId: 'custom-intake' }),
+        column({ id: 'custom-intake', isIntake: true, persona: undefined }),
+        undefined,
+        'beam-free',
+        providers,
+      )
+    ).toBeUndefined();
+  });
 });

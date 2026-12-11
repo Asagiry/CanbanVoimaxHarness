@@ -108,6 +108,7 @@ Shared architectural contracts, system-wide invariants, and repository navigatio
 └── ...
 ```
 - **Universal Availability**: Global rules in `.cvh/rules/` are accessible to all agents via `load_rule("<rule_stem>")` without requiring a role prefix.
+- **Dynamic Discovery & Subdirectories**: The `load_rule` enum is generated dynamically on every run (never hardcoded) by scanning `.cvh/agents/<role>/rules/` and `.cvh/rules/`, including **1-level subdirectories** (e.g. `.cvh/rules/maps/*.md`, `.cvh/agents/<role>/rules/maps/*.md`). Every `*.md` file is addressed by its filename stem (`load_rule("<stem>")`), and `runtime.md` is auto-primed into Turn 1 and excluded from `load_rule`. Never grep logs or reverse-engineer `load_rule` resolution.
 - **Zero Duplication**: Shared architectural contracts, router maps, and cross-cutting specifications belong in `.cvh/rules/` rather than duplicated across role directories.
 - **Subagent Codebase Discovery Mandate**: When initializing or configuring a project, `cvh-dev` MUST NOT copy CVH-specific internal paths (e.g. `src-tauri/`, Tauri IPC, React stores) into external repositories. Instead, `cvh-dev` must dispatch specialized subagents (`subagent`) to explore the directory structure, identify key frameworks, and author tailored, project-specific navigation maps directly into `.cvh/rules/`.
 - **Architectural Map Synchronization Mandate**: Whenever agents add, remove, rename, or relocate modules/files in the project, they MUST update the corresponding project navigation maps in `.cvh/rules/` in the exact same diff/commit so navigation maps remain 100% faithful to the filesystem.
@@ -173,6 +174,7 @@ Hooks support two schema formats:
    ```
 
 All hooks are executable scripts located in `.cvh/hooks/` or inside an agent's directory (`.cvh/agents/<role>/hooks/`).
+- **Runtime Dispatch by Extension**: `.ps1` runs via `pwsh` (falling back to `powershell.exe -NoProfile -ExecutionPolicy Bypass -File`), `.bat`/`.cmd` via `cmd.exe /D /S /C call` on Windows, `.py` via `python`, and `.sh` via `sh`. On Windows hosts, prefer `.ps1` or `.bat` over `.sh` so execution never depends on `sh` being in `PATH`.
 
 ---
 

@@ -60,6 +60,26 @@ pub fn append_dialog_items(root: &Path, task_id: &str, items: &[ActivityItem]) -
             .map_err(|e| format!("Failed to prepare insert statement: {}", e))?;
 
         for (idx, item) in items.iter().enumerate() {
+            // Skip re-inserting a stale streaming `:output` card if a canonical non-`:output`
+            // row with the same trimmed content already exists (prevents rowid churn).
+            if item.item_type == "output" && item.id.ends_with(":output") {
+                if let Some(ref text) = item.content {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        let has_canonical: bool = tx
+                            .query_row(
+                                "SELECT EXISTS(SELECT 1 FROM dialog_items WHERE task_id = ?1 AND type = 'output' AND id NOT LIKE '%:output' AND TRIM(content) = ?2)",
+                                params![task_id, trimmed],
+                                |row| row.get(0),
+                            )
+                            .unwrap_or(false);
+                        if has_canonical {
+                            continue;
+                        }
+                    }
+                }
+            }
+
             // Deduplicate matching output items to eliminate duplicate final response cards
             if item.item_type == "output" && !item.id.ends_with(":output") {
                 if let Some(ref text) = item.content {

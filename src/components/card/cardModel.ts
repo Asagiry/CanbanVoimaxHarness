@@ -20,6 +20,15 @@ export function resolveCardModel(
   providers?: Provider[],
   settingsProvider?: string | null,
 ): CardModelDisplay | undefined {
+  const isNonAgentStage = Boolean(
+    column?.isIntake ||
+    column?.terminal ||
+    task.stageId === 'backlog' ||
+    task.stageId === 'ready' ||
+    task.stageId === 'done'
+  );
+  if (isNonAgentStage) return undefined;
+
   const explicitProviderId = trimmed(task.providerId);
   const explicit = explicitProviderId && trimmed(task.model) ? trimmed(task.model) : undefined;
   const raw =
