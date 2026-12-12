@@ -96,19 +96,18 @@ pub fn build_agent_event_sink_with_worker(
                 *active_stream_id.lock().unwrap_or_else(|p| p.into_inner()) = None;
             }
             AgentEvent::Token(text) | AgentEvent::Output(text) => {
+                // The gateway reads `output` first; `content` and `token` are legacy fallbacks.
                 let payload = serde_json::json!({
                     "taskId": tid,
                     "streamId": active_stream_id.lock().unwrap_or_else(|p| p.into_inner()).clone(),
-                    "output": &text,
-                    "content": &text,
-                    "token": &text
+                    "output": text
                 });
                 let _ = app.emit("agent:output", &payload);
             }
             AgentEvent::Thought(thought) => {
                 let _ = app.emit(
                     "agent:thought",
-                    serde_json::json!({ "taskId": tid, "streamId": active_stream_id.lock().unwrap_or_else(|p| p.into_inner()).clone(), "thought": &thought, "delta": &thought }),
+                    serde_json::json!({ "taskId": tid, "streamId": active_stream_id.lock().unwrap_or_else(|p| p.into_inner()).clone(), "thought": thought }),
                 );
             }
             AgentEvent::ToolQueued { id, name, arguments, batch } => {

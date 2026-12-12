@@ -91,6 +91,12 @@ export function clearStreamChunkBuffer(): void {
   cancelScheduledFlush();
 }
 
+function streamIndex(items: readonly { id: string }[], id: string): number {
+  // Most deltas extend the tail. Interleaved thoughts and tools may follow it.
+  const tail = items.length - 1;
+  return items[tail]?.id === id ? tail : items.findIndex((item) => item.id === id);
+}
+
 export function appendStreamChunk(
   state: DrawerState,
   taskId: string,
@@ -108,8 +114,8 @@ export function appendStreamChunk(
   const key = type === 'thought' ? 'thoughts' : 'outputs';
   const entries = existing[key];
   const feed = state.activityFeed[taskId] || [];
-  const entryIndex = entries.findIndex((entry) => entry.id === id);
-  const feedIndex = feed.findIndex((item) => item.id === id);
+  const entryIndex = streamIndex(entries, id);
+  const feedIndex = streamIndex(feed, id);
   const previous = feed[feedIndex] || entries[entryIndex];
   if (type === 'thought' && !previous && !content.trim()) {
     return state;
@@ -124,18 +130,25 @@ export function appendStreamChunk(
     content: (previous?.content || '') + content,
     ...(type === 'thought' ? { durationMs: Math.max(0, now - createdAt) } : {}),
   };
+  const nextEntries = entries.slice();
+  nextEntries[entryIndex < 0 ? entries.length : entryIndex] = entry;
+  const nextFeed = feed.slice();
+  if (feedIndex < 0) nextFeed.push(entry);
+  else nextFeed[feedIndex] = { ...feed[feedIndex], ...entry };
   return {
-    connectionWait: { ...state.connectionWait, [taskId]: null },
+    connectionWait: state.connectionWait[taskId] === null
+      ? state.connectionWait
+      : { ...state.connectionWait, [taskId]: null },
     streamEntries: {
       ...state.streamEntries,
       [taskId]: {
         ...existing,
-        [key]: entryIndex < 0 ? [...entries, entry] : entries.map((item, i) => i === entryIndex ? entry : item),
+        [key]: nextEntries,
       },
     },
     activityFeed: {
       ...state.activityFeed,
-      [taskId]: feedIndex < 0 ? [...feed, entry] : feed.map((item, i) => i === feedIndex ? { ...item, ...entry } : item),
+      [taskId]: nextFeed,
     },
   };
 }

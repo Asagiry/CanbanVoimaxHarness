@@ -58,6 +58,26 @@ describe('stream attempt rollback', () => {
     expect(useDrawerStore.getState().streamEntries[taskId].outputs[0].id).toBe('attempt-a:output');
   });
 
+  it('updates interleaved channels across flushes without changing old snapshots or surrounding tools', () => {
+    buffers.startStream(taskId, 'live');
+    buffers.queueThought(taskId, 'plan', 'live');
+    buffers.queueOutput(taskId, 'first', 'live');
+    buffers.flushTask(taskId);
+    useDrawerStore.getState().appendActivityItem(taskId, tool);
+    const before = useDrawerStore.getState();
+    buffers.queueThought(taskId, ' more', 'live');
+    buffers.queueOutput(taskId, ' second', 'live');
+    buffers.flushTask(taskId);
+    const after = useDrawerStore.getState();
+    expect(before.activityFeed[taskId][0].content).toBe('plan');
+    expect(before.streamEntries[taskId].outputs[0].content).toBe('first');
+    expect(after.activityFeed[taskId]).toHaveLength(3);
+    expect(after.activityFeed[taskId][0].content).toBe('plan more');
+    expect(after.activityFeed[taskId][1].content).toBe('first second');
+    expect(after.activityFeed[taskId][2]).toBe(before.activityFeed[taskId][2]);
+    expect(after.connectionWait).toBe(before.connectionWait);
+  });
+
   it('keeps neighboring completed turns and tools while removing visible and queued failed chunks', () => {
     buffers.startStream(taskId, 'completed');
     buffers.queueOutput(taskId, 'Completed answer', 'completed');
