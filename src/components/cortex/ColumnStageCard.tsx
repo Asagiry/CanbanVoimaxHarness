@@ -95,7 +95,7 @@ export function ColumnStageCard({
   const handleAgentChange = async (newPersonaRaw: string) => {
     if (!column) return;
     const nextPersona = newPersonaRaw.trim() || null;
-    if ((column.persona ?? null) === nextPersona) return;
+    if ((column.persona ?? null) === nextPersona && (nextPersona || column.autoRun === false)) return;
 
     setAgentSaveError(null);
     setAgentSaving(true);
@@ -121,7 +121,8 @@ export function ColumnStageCard({
     const prevColumns = columns;
     const nextColumns = prevColumns.map((c) =>
       c.id === column.id
-        ? { ...c, persona: nextPersona, icon: nextIcon, color: nextColor }
+        ? { ...c, persona: nextPersona, icon: nextIcon, color: nextColor,
+            autoRun: nextPersona && c.persona ? c.autoRun : Boolean(nextPersona) }
         : c,
     );
 
@@ -228,7 +229,7 @@ export function ColumnStageCard({
                     disabled={agentSaving}
                     onChange={handleAgentChange}
                     allowEmpty={true}
-                    emptyLabel={t('cortex.noAgent')}
+                    emptyLabel={t('board.manualStage')}
                     personas={agentPersonas}
                     compact={true}
                     className="flex-1 min-w-0"

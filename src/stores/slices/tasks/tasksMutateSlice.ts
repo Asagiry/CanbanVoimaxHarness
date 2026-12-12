@@ -1,5 +1,5 @@
 import { StateCreator } from 'zustand';
-import { TaskStatus } from '../../../types';
+import { isManualStage, TaskStatus } from '../../../types';
 import { BoardState, TasksCrudCoreSlice } from '../types';
 import { CANONICAL_BOARD_COLUMNS } from '../../board/boardConstants';
 import { syncTasksBackend, triggerRunAgent } from '../../board/taskSync';
@@ -192,7 +192,7 @@ export const createTasksMutateSlice: StateCreator<BoardState, [], [], TasksMutat
       set({ tasks: updatedTasks });
       await triggerRunAgent(resolvedTaskId, prompt, options);
     } else if (taskCol?.isIntake || taskCol?.id === 'backlog') {
-      const firstAgentCol = targetColumns.find((c) => c.persona || c.autoRun);
+      const firstAgentCol = targetColumns.find((c) => isManualStage(c) || c.persona || c.autoRun);
       if (firstAgentCol) {
         logEvent('INFO', 'BOARD_STORE', `runTaskAgent: task "${resolvedTaskId}" in intake stage "${task.stageId}", moving to "${firstAgentCol.id}"`);
         await moveTask(resolvedTaskId, firstAgentCol.id);

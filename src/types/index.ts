@@ -203,6 +203,7 @@ export type ColumnDef = PipelineStage;
 export type HookDefinition = string | {
   script: string;
   description?: string;
+  timeoutSeconds?: number;
 };
 
 export function getHookScript(hook: HookDefinition | undefined | null): string | undefined {

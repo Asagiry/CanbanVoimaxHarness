@@ -1,7 +1,7 @@
 import { useRef, useState, memo } from 'react';
 import { useContextMenuPosition } from '../../hooks/useContextMenuPosition';
 import { createPortal } from 'react-dom';
-import type { KanbanTask } from '../../types';
+import { isManualStage, type KanbanTask } from '../../types';
 import { useBoardStore } from '../../stores/boardStore';
 import { useDrawerStore } from '../../stores/drawerStore';
 import { useTranslation } from '../../stores/languageStore';
@@ -30,6 +30,7 @@ export const CardContextMenu = memo(function CardContextMenu({
   const { t, language } = useTranslation();
   const [moveError, setMoveError] = useState<string | null>(null);
   const terminalCol = columns.find((c) => c.terminal || c.id === 'ready' || c.id === 'done');
+  const manual = isManualStage(columns.find((c) => c.id === task.stageId));
 
   const handleOpen = () => {
     openDrawer(task.id);
@@ -91,23 +92,23 @@ export const CardContextMenu = memo(function CardContextMenu({
         {t('taskMenu.open')}
       </button>
 
-      <button
+      {!manual && <button
         type="button"
         role="menuitem"
         onClick={handleRunAgent}
         className="w-full px-3 py-1.5 text-left hover:bg-[#f4f4f5] dark:hover:bg-[#232328] cursor-pointer"
       >
         {t('taskMenu.runAgent')}
-      </button>
+      </button>}
 
-      <button
+      {!manual && <button
         type="button"
         role="menuitem"
         onClick={handleCreateSubtask}
         className="w-full px-3 py-1.5 text-left hover:bg-[#f4f4f5] dark:hover:bg-[#232328] cursor-pointer text-[#171717] dark:text-[#f4f4f5]"
       >
         {t('taskMenu.createSubtask')}
-      </button>
+      </button>}
 
       <div className="my-1 border-t border-[#ebebeb] dark:border-[#212126]" />
 
@@ -131,7 +132,7 @@ export const CardContextMenu = memo(function CardContextMenu({
           </button>
         );
       })}
-      {terminalCol && task.stageId !== terminalCol.id && (
+      {terminalCol && task.stageId !== terminalCol.id && !(terminalCol.hooks?.on_enter && columns.some(isManualStage)) && (
         <button
           type="button"
           role="menuitem"

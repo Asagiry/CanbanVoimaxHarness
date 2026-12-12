@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, memo } from 'react';
 import { Draggable, Droppable } from '@hello-pangea/dnd';
-import { ChevronDown } from 'lucide-react';
-import { PipelineStage, KanbanTask, getHookScript } from '../../types';
+import { ChevronDown, Hand } from 'lucide-react';
+import { PipelineStage, KanbanTask, getHookScript, isManualStage } from '../../types';
 import KanbanCard from '../card/KanbanCard';
 import StageContextMenu from './StageContextMenu';
 import StageHookBadge from './StageHookBadge';
@@ -177,7 +177,11 @@ function KanbanColumn({
 
         {/* Center Slot: Agent icon + Column Title */}
         <div className="flex-1 min-w-0 flex items-center justify-center gap-1.5 px-1 overflow-hidden">
-          <AgentIcon name={effectiveIcon} className="h-3.5 w-3.5 shrink-0 text-[#171717] dark:text-[#f4f4f5]" />
+          {isManualStage(column) ? (
+            <span title={t('board.manualHint')} className="shrink-0">
+              <Hand aria-label={t('board.manualStage')} className="h-3.5 w-3.5" />
+            </span>
+          ) : <AgentIcon name={effectiveIcon} className="h-3.5 w-3.5 shrink-0 text-[#171717] dark:text-[#f4f4f5]" />}
           <h3 className="text-[13px] font-semibold text-[#171717] dark:text-[#f4f4f5] truncate text-center leading-snug">
             {column.title}
           </h3>
@@ -268,6 +272,7 @@ function areColumnPropsEqual(prev: KanbanColumnProps, next: KanbanColumnProps): 
     cA.color !== cB.color ||
     cA.icon !== cB.icon ||
     cA.persona !== cB.persona ||
+    cA.autoRun !== cB.autoRun ||
     cA.wipLimit !== cB.wipLimit ||
     cA.terminal !== cB.terminal ||
     cA.onEnterScript !== cB.onEnterScript ||

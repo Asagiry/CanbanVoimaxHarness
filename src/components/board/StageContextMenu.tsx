@@ -182,10 +182,14 @@ export default function StageContextMenu({
     const finalIcon = newIconToSave || currentStage.icon;
 
     const prev = stages;
-    const next = prev.map((c) => (c.id === currentStage.id ? { ...c, persona: finalPersona, color: finalColor, icon: finalIcon } : c));
+    const assignment = {
+      persona: finalPersona, color: finalColor, icon: finalIcon,
+      autoRun: finalPersona && currentStage.persona ? currentStage.autoRun : Boolean(finalPersona),
+    };
+    const next = prev.map((c) => (c.id === currentStage.id ? { ...c, ...assignment } : c));
     setStages(next);
     if (updateStage) {
-      await updateStage(currentStage.id, { persona: finalPersona, color: finalColor, icon: finalIcon });
+      await updateStage(currentStage.id, assignment);
     }
     const saved = await savePipelineConfig(next);
     setPersonaSaving(false);

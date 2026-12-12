@@ -5,6 +5,32 @@ use crate::agent::Task;
 use crate::config::{load_pipeline_config, BoardDef, BoardsConfig, PipelineStage};
 use crate::commands::tasks::healing::stage_id_matches;
 
+// Explicit opt-in: legacy unassigned columns and agents with autorun disabled are not gates.
+pub(crate) fn is_manual_stage(stage: &PipelineStage) -> bool {
+    stage.auto_run == Some(false)
+        && stage.persona.is_none()
+        && stage.is_intake != Some(true)
+        && stage.terminal != Some(true)
+        && !stage_id_matches(&stage.id, "backlog")
+        && !stage_id_matches(&stage.id, "ready")
+}
+
+pub(crate) fn check_agent_transition(
+    columns: &[PipelineStage],
+    source: &str,
+    target: &str,
+) -> Result<(), String> {
+    let index = |id: &str| columns.iter().position(|c| stage_id_matches(&c.id, id));
+    if let (Some(from), Some(to)) = (index(source), index(target)) {
+        // Entry is allowed, but only a board move by the user can leave or skip a gate.
+        let path = &columns[from..to.max(from + 1)];
+        if let Some(gate) = path.iter().find(|c| is_manual_stage(c)) {
+            return Err(format!("Manual stage '{}': wait for the user to move the card.", gate.title));
+        }
+    }
+    Ok(())
+}
+
 /// Resolves the effective board and assigned board_id for a stage transition (§ 2.18 ZERO INVISIBLE TASKS).
 pub fn resolve_board_for_stage(
     target_stage_id: &str,

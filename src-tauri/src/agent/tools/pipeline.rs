@@ -131,6 +131,9 @@ pub async fn execute_reject_task(
     }
 
     let prev_col = &columns[curr_idx - 1];
+    crate::commands::tasks::transitions::check_agent_transition(
+        &columns, &current_task.stage_id, &prev_col.id,
+    ).map_err(anyhow::Error::msg)?;
 
     // ЖЕЛЕЗНЫЙ ИНВАРИАНТ: Если предыдущая колонка — колонка приёма/бэклог (индекс 0 или is_intake),
     // шаг назад в бэклог СТРОГО ЗАПРЕЩЁН! Возвращай ошибку:

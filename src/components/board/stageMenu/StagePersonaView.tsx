@@ -58,6 +58,8 @@ export function StagePersonaView({
       {usePersonaSelect ? (
         <PersonaSelect
           value={isNewAgentSelected ? NEW_AGENT_OPTION : selectedPersona}
+          allowEmpty
+          emptyLabel={t('board.manualStage')}
           onChange={(val) => {
             if (val === NEW_AGENT_OPTION) {
               setIsNewAgentSelected(true);

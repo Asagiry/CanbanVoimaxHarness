@@ -6,7 +6,7 @@ use crate::commands::healing::task_id_matches;
 use crate::commands::state::AppState;
 use crate::hooks::execute_hook_streaming;
 use crate::commands::tasks::lifecycle::record_task_hook_result;
-use super::helpers::{build_task_hook_context, upsert_single_task};
+use super::helpers::upsert_single_task;
 use super::pipeline::TaskTransitionPipeline;
 
 impl<'a> TaskTransitionPipeline<'a> {
@@ -35,17 +35,13 @@ impl<'a> TaskTransitionPipeline<'a> {
         }
 
         let hook_started_at = chrono::Utc::now().timestamp_millis();
-        let ctx = build_task_hook_context(
-            task,
-            Some(self.target_col.id.clone()),
-            self.verdict.clone().or_else(|| task.verdict.clone()),
-        );
+        let ctx = self.hook_context(task, &self.target_col.id);
 
         let hook_res = execute_hook_streaming(
             &hook_path,
             self.root,
             &ctx,
-            None,
+            hook_cfg.timeout(),
             self.app_handle,
             "on_enter",
             &hook_rel,

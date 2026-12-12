@@ -59,6 +59,8 @@ pub async fn execute_complete_task(
         .ok_or_else(|| anyhow::anyhow!("No terminal column found in board/pipeline"))?;
     let terminal_col_id = terminal_col.id.clone();
     let old_stage = tasks[current_task_idx].stage_id.clone();
+    crate::commands::tasks::transitions::check_agent_transition(&columns, &old_stage, &terminal_col_id)
+        .map_err(anyhow::Error::msg)?;
 
     tasks[current_task_idx].stage_id = terminal_col_id.clone();
     tasks[current_task_idx].status = Some("done".to_string());

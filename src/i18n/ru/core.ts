@@ -113,6 +113,8 @@ export const ruCore = {
   'board.iconLabel': 'Иконка',
   'board.loadMore': 'Загрузить еще ({nextCount} из {remaining})',
   'board.totalTasks': 'Всего задач: {count}',
+  'board.manualStage': 'Вручную — без агента',
+  'board.manualHint': 'Карточка ждёт вашей проверки. Перетащите её на доске, чтобы продолжить или вернуть на доработку.',
   'board.columnPinnedTitle': 'Колонка закреплена. Правая кнопка — действия с колонкой',
   'board.columnDragTitle': 'Перетащите для смены порядка колонок. Правая кнопка — действия с колонкой',
   'board.onEnterHook': 'Входной хук (on_enter)',

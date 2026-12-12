@@ -251,6 +251,10 @@ pub(crate) async fn run_agent_inner(
             })
     };
 
+    if crate::commands::tasks::transitions::is_manual_stage(&col) {
+        cleanup_active_agent_reservation(&app_handle, &root, &task_id);
+        return Err(format!("Manual stage '{}': move the card before starting an agent.", col.title));
+    }
     let persona_role = col
         .persona
         .clone()

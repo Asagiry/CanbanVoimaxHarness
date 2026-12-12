@@ -46,6 +46,92 @@ fn sample_task(id: &str, stage_id: &str, status: &str) -> Task {
 }
 
 #[tokio::test]
+async fn manual_stage_waits_for_user_move_and_cannot_be_skipped() {
+    let root = std::env::temp_dir().join(format!("cvh_manual_{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(root.join(".cvh")).expect("create config");
+    let boards = serde_json::json!({
+        "activeBoardId":"default", "boards":[{"id":"default","name":"Dev","stages":[
+            {"id":"backlog","title":"Backlog","isIntake":true},
+            {"id":"plan","title":"Plan","persona":"planner"},
+            {"id":"dev","title":"Dev","persona":"developer"},
+            {"id":"qa","title":"Manual QA","persona":null,"autoRun":false},
+            {"id":"review","title":"Review","persona":"reviewer"},
+            {"id":"ready","title":"Ready","terminal":true}
+        ]}]
+    });
+    std::fs::write(root.join(".cvh/boards.json"), boards.to_string()).expect("write board");
+    let id = "CVH-100";
+    upsert_single_task(&root, &mut sample_task(id, "dev", "running")).expect("seed task");
+    assert!(internal_advance_task_to_stage(&root, id, Some("ready"), "skip", None).await.is_err());
+    internal_advance_task(&root, id, "verify build", None).await.expect("enter manual QA");
+    assert!(internal_advance_task(&root, id, "retry", None).await.is_err());
+    let tasks = load_tasks_from_disk(&root).await;
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].stage_id, "qa");
+    assert_eq!(tasks[0].status.as_deref(), Some("idle"));
+    assert_eq!(tasks[0].handover_summary.as_deref(), Some("verify build"));
+    assert!(tasks[0].completed_at.is_none());
+    let returned = internal_move_task_stage(&root, id, "dev", None, None, None, None, false, None)
+        .await.expect("user can request changes");
+    assert_eq!(returned.status.as_deref(), Some("running"));
+    internal_advance_task(&root, id, "fixed", None).await.expect("return to QA");
+    let moved = internal_move_task_stage(&root, id, "review", None, None, None, None, false, None)
+        .await.expect("user can move to review");
+    assert_eq!(moved.status.as_deref(), Some("running"));
+
+    // Review first, then human acceptance of the reviewer's card.
+    let mut boards = boards;
+    boards["boards"][0]["stages"].as_array_mut().expect("stages").swap(3, 4);
+    #[cfg(windows)]
+    let (script, check) = ("accept.ps1", r#"
+        if ($env:CVH_USER_MOVE -ne 'true' -or $env:CVH_SOURCE_STAGE_ID -ne 'qa' -or
+            $env:CVH_TARGET_STAGE_ID -ne 'ready' -or $env:CVH_ROOT_TASK_ID -ne 'CVH-101' -or
+            $env:CVH_VERDICT -ne 'APPROVED') { exit 1 }
+        Set-Content accepted.txt $env:CVH_TASK_ID
+    "#);
+    #[cfg(not(windows))]
+    let (script, check) = ("accept.sh", r#"#!/bin/sh
+        test "$CVH_USER_MOVE:$CVH_SOURCE_STAGE_ID:$CVH_TARGET_STAGE_ID:$CVH_ROOT_TASK_ID:$CVH_VERDICT" = true:qa:ready:CVH-101:APPROVED || exit 1
+        echo "$CVH_TASK_ID" > accepted.txt
+    "#);
+    std::fs::write(root.join(script), check).expect("write acceptance hook");
+    boards["boards"][0]["stages"][5]["hooks"] = serde_json::json!({
+        "on_enter": {"script":script, "timeoutSeconds":30}
+    });
+    std::fs::write(root.join(".cvh/boards.json"), boards.to_string()).expect("update board");
+    let parent = "CVH-101";
+    upsert_single_task(&root, &mut sample_task(parent, "plan", "running")).expect("seed plan");
+    internal_advance_task(&root, parent, "plan", None).await.expect("delegate to developer");
+    internal_advance_task(&root, "CVH-101.1", "changes", None).await.expect("request review");
+    let reviewer = "CVH-101.2";
+    internal_advance_task(&root, reviewer, "approved", None).await.expect("handoff to QA");
+    assert!(internal_advance_task(&root, reviewer, "retry", None).await.is_err());
+    let tasks = load_tasks_from_disk(&root).await;
+    let waiting = tasks.iter().find(|t| t.id == reviewer).expect("review card");
+    assert_eq!(waiting.stage_id, "qa");
+    assert_eq!(waiting.status.as_deref(), Some("idle"));
+    assert_eq!(waiting.verdict.as_deref(), Some("APPROVED"));
+    assert_eq!(tasks.iter().find(|t| t.id == parent).expect("plan waiting").waiting_for_subtask_id.as_deref(), Some(reviewer));
+    let returned = internal_move_task_stage(&root, reviewer, "dev", None, None, None, None, false, None)
+        .await.expect("manual QA found a problem");
+    assert!(returned.verdict.is_none());
+    internal_advance_task(&root, reviewer, "fixed", None).await.expect("review again");
+    let tasks = load_tasks_from_disk(&root).await;
+    let reviewer = tasks.iter().find(|t| t.stage_id == "review" && t.parent_id.as_deref() == Some(parent))
+        .expect("review restarted").id.as_str();
+    internal_advance_task(&root, reviewer, "approved", None).await.expect("back to QA");
+    assert!(!root.join("accepted.txt").exists());
+    internal_move_task_stage(&root, reviewer, "ready", None, None, None, None, false, None)
+        .await.expect("user accepts child");
+    assert_eq!(std::fs::read_to_string(root.join("accepted.txt")).expect("hook ran").trim(), reviewer);
+    let tasks = load_tasks_from_disk(&root).await;
+    let plan = tasks.iter().find(|t| t.id == parent).expect("parent retained");
+    assert_eq!(plan.stage_id, "ready");
+    assert!(plan.completed_at.is_some());
+    assert!(plan.waiting_for_subtask_id.is_none());
+}
+
+#[tokio::test]
 async fn move_task_stage_preserves_concurrent_task_updates_during_on_enter_hook() {
     let root_buf = std::env::temp_dir().join(format!("cvh_transitions_lost_update_{}", uuid::Uuid::new_v4()));
     let root = root_buf.as_path();

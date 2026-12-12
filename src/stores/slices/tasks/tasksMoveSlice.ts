@@ -1,5 +1,5 @@
 import { StateCreator } from 'zustand';
-import { KanbanTask, BackendTaskDTO, getHookScript } from '../../../types';
+import { KanbanTask, BackendTaskDTO, getHookScript, isManualStage } from '../../../types';
 import { BoardState, TasksCrudCoreSlice } from '../types';
 import { sortTasksByPosition, isDoneColumnDef } from '../../board/boardHelpers';
 import { mapBackendTaskToKanban } from '../../board/taskNormalizer';
@@ -98,7 +98,7 @@ export const createTasksMoveSlice: StateCreator<BoardState, [], [], TasksMoveSli
           hookStates: nextTaskHookStates,
           boardId: mapped.boardId || prev.boardId || task.boardId || activeBoardId || 'development',
           persona: targetColDef?.persona || prev.persona,
-          verdict: backendTask.verdict ? mapped.verdict : prev.verdict,
+          verdict: backendTask.verdict || isManualStage(sourceCol) ? mapped.verdict : prev.verdict,
           verdictNote: prev.verdictNote,
           priority: prev.priority,
           attachments: mapped.attachments ?? prev.attachments,

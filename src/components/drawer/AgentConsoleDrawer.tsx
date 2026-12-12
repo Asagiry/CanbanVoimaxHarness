@@ -13,8 +13,11 @@ import { useUiZoom, getZoomOverlayStyle } from '../../hooks/useUiZoom';
 import { useDrawerTaskState } from './useDrawerTaskState';
 import { useUnifiedActivities } from './useUnifiedActivities';
 import { useAgentExecution } from './useAgentExecution';
+import { isManualStage } from '../../types';
+import { useTranslation } from '../../stores/languageStore';
 
 export default function AgentConsoleDrawer() {
+  const { t } = useTranslation();
   const { zoom } = useUiZoom();
   const isOpen = useDrawerStore((s) => s.isOpen);
   const activeTaskId = useDrawerStore((s) => s.activeTaskId);
@@ -153,7 +156,11 @@ export default function AgentConsoleDrawer() {
                 onOpenDrawer={openDrawer}
               />
 
-              <DrawerSteerBar
+              {isManualStage(columns.find((c) => c.id === task.stageId)) && !isRunning ? (
+                <div className="border-t border-[#ebebeb] dark:border-[#212126] px-4 py-3 text-xs text-[#666666] dark:text-[#a1a1aa]">
+                  {t('board.manualHint')}
+                </div>
+              ) : <DrawerSteerBar
                 task={task}
                 isRunning={isRunning}
                 turns={turns}
@@ -251,7 +258,7 @@ export default function AgentConsoleDrawer() {
                     }
                   })();
                 }}
-              />
+              />}
             </ErrorBoundary>
           </div>
 

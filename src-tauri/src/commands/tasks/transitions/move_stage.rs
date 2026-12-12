@@ -173,7 +173,7 @@ async fn internal_move_task_stage_impl(
                 .unwrap_or(false)
     };
 
-    let pipeline = TaskTransitionPipeline::new(
+    let mut pipeline = TaskTransitionPipeline::new(
         root,
         source_col.as_ref(),
         &target_col,
@@ -182,6 +182,12 @@ async fn internal_move_task_stage_impl(
         true, // emit_task_moved
         app_handle,
     );
+    pipeline.user_move = !is_autonomous_advance;
+    if skip_enter_hooks && is_terminal_col && target_col.hooks.contains_key("on_enter")
+        && effective_board.as_ref().is_some_and(|b| b.stages.iter().any(super::resolve::is_manual_stage))
+    {
+        return Err("Manual acceptance requires running the delivery hook.".to_string());
+    }
     if skip_enter_hooks {
         pipeline.execute_without_enter(&mut moving_task).await?;
     } else {
@@ -229,6 +235,9 @@ async fn internal_move_task_stage_impl(
         current_task.stage_id = canonical_target_stage_id.clone();
         if verdict.is_some() {
             current_task.verdict = verdict.clone();
+        } else if target_has_autorun && source_col.as_ref().is_some_and(super::resolve::is_manual_stage) {
+            // A user sending the card back for work invalidates the previous approval.
+            current_task.verdict = None;
         }
         if let Some(summary) = handover_summary {
             current_task.handover_summary = Some(summary);

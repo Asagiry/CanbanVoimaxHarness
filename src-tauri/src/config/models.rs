@@ -125,10 +125,21 @@ pub enum HookConfig {
         script: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<String>,
+        #[serde(rename = "timeoutSeconds", default, skip_serializing_if = "Option::is_none")]
+        timeout_seconds: Option<u32>,
     },
 }
 
 impl HookConfig {
+    pub fn timeout(&self) -> Option<std::time::Duration> {
+        match self {
+            Self::Detailed { timeout_seconds: Some(seconds), .. } if *seconds > 0 => {
+                Some(std::time::Duration::from_secs(u64::from(*seconds)))
+            }
+            _ => None,
+        }
+    }
+
     pub fn script(&self) -> &str {
         match self {
             HookConfig::Script(s) => s.as_str(),

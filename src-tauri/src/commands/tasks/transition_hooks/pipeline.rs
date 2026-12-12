@@ -19,6 +19,7 @@ pub struct TaskTransitionPipeline<'a> {
     pub is_source_intake: bool,
     pub verdict: Option<String>,
     pub emit_task_moved: bool,
+    pub user_move: bool,
     pub app_handle: Option<&'a AppHandle>,
 }
 
@@ -39,8 +40,21 @@ impl<'a> TaskTransitionPipeline<'a> {
             is_source_intake,
             verdict,
             emit_task_moved,
+            user_move: false,
             app_handle,
         }
+    }
+
+    pub fn hook_context(&self, task: &Task, stage_id: &str) -> crate::hooks::HookContext {
+        let mut ctx = super::helpers::build_task_hook_context(
+            task, Some(stage_id.to_owned()), self.verdict.clone().or_else(|| task.verdict.clone()),
+        );
+        let source = self.source_col.map(|c| c.id.as_str()).unwrap_or_default();
+        ctx.extra_env.insert("CVH_SOURCE_STAGE_ID".into(), source.to_owned());
+        ctx.extra_env.insert("CVH_TARGET_STAGE_ID".into(), self.target_col.id.clone());
+        ctx.extra_env.insert("CVH_USER_MOVE".into(), self.user_move.to_string());
+        ctx.extra_env.insert("CVH_ROOT_TASK_ID".into(), task.parent_id.as_ref().unwrap_or(&task.id).clone());
+        ctx
     }
 
     /// Step: Rejection and failure handling with state persistence and event broadcast.
@@ -66,7 +80,10 @@ impl<'a> TaskTransitionPipeline<'a> {
             .map(|c| c.persona.is_some() || c.auto_run == Some(true))
             .unwrap_or(false);
 
-        task.verdict = Some("CHANGES_REQUESTED".to_string());
+        // A delivery failure does not revoke review approval for a card awaiting the user.
+        if !self.source_col.is_some_and(crate::commands::tasks::transitions::is_manual_stage) {
+            task.verdict = Some("CHANGES_REQUESTED".to_string());
+        }
         task.status = if scol_has_autorun {
             Some("running".to_string())
         } else {

@@ -251,7 +251,7 @@ pub async fn internal_create_task_with_base(
                         board_id: Some(effective_board_id.clone()),
                         extra_env,
                     };
-                    match execute_hook_streaming(&hook_path, root, &ctx, None, app_handle, "on_enter", &hook_rel).await {
+                    match execute_hook_streaming(&hook_path, root, &ctx, hook_cfg.timeout(), app_handle, "on_enter", &hook_rel).await {
                         Ok(res) => {
                             let duration_ms = (chrono::Utc::now().timestamp_millis() - hook_started_at).max(0) as u64;
                             if !res.success {

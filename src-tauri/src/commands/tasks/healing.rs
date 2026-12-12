@@ -88,9 +88,16 @@ pub fn heal_tasks(tasks: &mut [Task], config: &BoardsConfig) -> bool {
     }
 
     // Relational subtask and terminal status self-healing (§ 2.2, § 2.7 & § 3):
-    let running_subtask_ids: HashSet<String> = tasks
+    let active_subtask_ids: HashSet<String> = tasks
         .iter()
-        .filter(|t| t.status.as_deref() == Some("running"))
+        .filter(|t| {
+            t.status.as_deref() == Some("running")
+                || (t.parent_id.is_some() && t.status.as_deref() == Some("idle")
+                    && config.boards.iter()
+                        .find(|b| Some(&b.id) == t.board_id.as_ref())
+                        .and_then(|b| b.stages.iter().find(|c| stage_id_matches(&c.id, &t.stage_id)))
+                        .is_some_and(super::transitions::is_manual_stage))
+        })
         .map(|t| t.id.clone())
         .collect();
 
@@ -112,7 +119,7 @@ pub fn heal_tasks(tasks: &mut [Task], config: &BoardsConfig) -> bool {
             }
         } else {
             if let Some(ref sub_id) = t.waiting_for_subtask_id {
-                if !running_subtask_ids.contains(sub_id) {
+                if !active_subtask_ids.contains(sub_id) {
                     t.waiting_for_subtask_id = None;
                     any_modified = true;
                 }

@@ -18,7 +18,7 @@ use super::transition_hooks::{
 };
 use super::advance_child::handle_child_subtask_advance;
 use super::move_stage::internal_move_task_stage;
-use super::resolve::resolve_advance_columns;
+use super::resolve::{check_agent_transition, is_manual_stage, resolve_advance_columns};
 
 pub async fn internal_advance_task(
     root: &Path,
@@ -94,15 +94,43 @@ pub async fn internal_advance_task_with_verdict(
         columns[curr_idx + 1].clone()
     };
 
-    // Universal Relay Progression (§ 2.2 & § 2.7):
-    let is_terminal = target_col.terminal == Some(true)
-        || stage_id_matches(&target_col.id, "ready")
-        || stage_id_matches(&target_col.id, "done");
-
+    check_agent_transition(&columns, &current_task.stage_id, &target_col.id)?;
     let source_col = columns
         .iter()
         .find(|c| stage_id_matches(&c.id, &current_task.stage_id))
         .cloned();
+    let is_review_stage = source_col.as_ref().is_some_and(|c| {
+        c.persona.as_deref() == Some("reviewer") || stage_id_matches(&c.id, "review")
+    });
+    let explicit_verdict = verdict_override.map(str::trim).filter(|s| !s.is_empty());
+    if is_manual_stage(&target_col) {
+        // Keep the handoff and diff on the original card; there is no agent to own a new subtask.
+        let verdict = explicit_verdict.or(is_review_stage.then_some("APPROVED"));
+        if verdict == Some("CHANGES_REQUESTED") {
+            return Err("Use reject_task to return changes to development.".to_string());
+        }
+        internal_move_task_stage(
+            root, task_id, &target_col.id, verdict.map(str::to_owned), None, Some(summary.to_owned()), app_handle,
+            true, current_task.board_id.clone(),
+        ).await?;
+        let content = format_stage_summary_activity(&current_task.stage_id, Some(&current_task.title), summary);
+        let _ = append_task_dialog_activity(root, task_id, "summary", &content, app_handle).await;
+        if let Some(app) = app_handle {
+            let _ = app.emit("task:advanced", serde_json::json!({
+                "taskId": task_id, "sourceTaskId": task_id, "targetTaskId": task_id,
+                "sourceStageId": current_task.stage_id,
+                "sourceStageTitle": source_col.as_ref().map(|c| &c.title),
+                "targetStageId": target_col.id, "targetStageTitle": target_col.title,
+                "isTerminal": false, "summary": summary, "projectPath": root.to_string_lossy(),
+            }));
+        }
+        return Ok(format!("УСПЕШНО: {} ожидает ручной проверки в колонке «{}».", task_id, target_col.title));
+    }
+
+    // Universal Relay Progression (§ 2.2 & § 2.7):
+    let is_terminal = target_col.terminal == Some(true)
+        || stage_id_matches(&target_col.id, "ready")
+        || stage_id_matches(&target_col.id, "done");
 
     let is_source_intake = {
         let source_idx = columns
@@ -116,14 +144,7 @@ pub async fn internal_advance_task_with_verdict(
                 .unwrap_or(false)
     };
 
-    let is_review_stage = source_col
-        .as_ref()
-        .map(|c| c.persona.as_deref() == Some("reviewer") || stage_id_matches(&c.id, "review"))
-        .unwrap_or(false);
-
-    let effective_verdict = verdict_override
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+    let effective_verdict = explicit_verdict
         .map(str::to_string)
         .or_else(|| current_task.verdict.clone())
         .or_else(|| {

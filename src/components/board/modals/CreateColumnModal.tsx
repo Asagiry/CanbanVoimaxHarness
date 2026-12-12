@@ -114,7 +114,7 @@ export default function CreateColumnModal({
 
   if (!isOpen) return null;
 
-  const targetPersona = (isNewAgentSelected ? slugifyTitle(newAgentName) : newColumnPersona) || 'developer';
+  const targetPersona = isNewAgentSelected ? slugifyTitle(newAgentName) : newColumnPersona;
   const matchedPersona = agentPersonas.find((p) => p.role === targetPersona);
   const autoColor = (() => {
     const personaColor = matchedPersona?.color || getDeterministicAgentColor(targetPersona);
@@ -160,7 +160,7 @@ export default function CreateColumnModal({
 
     const taken = new Set(effectiveStages.map((c) => c.id));
     const id = uniqueColumnId(slugifyTitle(title), taken);
-    const finalPersona = personaName || 'developer';
+    const finalPersona = personaName || null;
 
     const newCol: PipelineStage = {
       id,
@@ -168,6 +168,7 @@ export default function CreateColumnModal({
       color: effectiveColor,
       icon: effectiveIcon,
       persona: finalPersona,
+      autoRun: Boolean(finalPersona),
       modelOverride: null,
       hooks: {},
     };
@@ -243,6 +244,8 @@ export default function CreateColumnModal({
             {usePersonaSelect ? (
               <PersonaSelect
                 value={isNewAgentSelected ? NEW_AGENT_OPTION : newColumnPersona}
+                allowEmpty
+                emptyLabel={t('board.manualStage')}
                 onChange={(val) => {
                   if (val === NEW_AGENT_OPTION) {
                     setIsNewAgentSelected(true);

@@ -18,6 +18,7 @@ import { areCardPropsEqual, KanbanCardProps } from './cardComparators';
 import { isFamilyHighlighted } from './cardFamily';
 import { resolveStageColor } from '../../lib/agentPalette';
 import { useUiZoomStore, adjustDndTransformForZoom } from '../../hooks/useUiZoom';
+import { isManualStage } from '../../types';
 
 export type { KanbanCardProps };
 
@@ -188,7 +189,7 @@ function KanbanCard({ task, index }: KanbanCardProps) {
 
               {/* Footer: model, branch, created & elapsed time */}
               <div className="pt-2 border-t border-[#ebebeb] dark:border-[#212126]">
-                {cardModel && cardModelText && (
+                {!isManualStage(taskColumn) && cardModel && cardModelText && (
                   <div
                     className="truncate font-mono text-[10px] text-[#666666] dark:text-[#71717a] mb-1"
                     aria-label={cardModel.providerName

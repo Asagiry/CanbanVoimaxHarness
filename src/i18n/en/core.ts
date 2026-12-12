@@ -113,6 +113,8 @@ export const enCore = {
   'board.iconLabel': 'Icon',
   'board.loadMore': 'Load more ({nextCount} of {remaining})',
   'board.totalTasks': 'Total tasks: {count}',
+  'board.manualStage': 'Manual — no agent',
+  'board.manualHint': 'Waiting for your check. Drag the card on the board to continue or send it back for changes.',
   'board.columnPinnedTitle': 'Column is pinned. Right click for column actions',
   'board.columnDragTitle': 'Drag to reorder columns. Right click for column actions',
   'board.onEnterHook': 'Entry hook (on_enter)',

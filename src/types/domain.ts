@@ -233,6 +233,12 @@ export interface StageLike {
   id?: string;
   terminal?: boolean;
   isIntake?: boolean;
+  persona?: string | null;
+  autoRun?: boolean;
+}
+
+export function isManualStage(stage?: StageLike): boolean {
+  return stage?.autoRun === false && !stage.persona && !isIntakeStage(stage) && !isTerminalStage(stage);
 }
 
 /**
