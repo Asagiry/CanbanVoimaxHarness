@@ -13,10 +13,12 @@ pub fn extract_openai_input_tokens(usage: &serde_json::Value) -> u64 {
         return total;
     }
     let input = usage.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
-    if usage.get("input_tokens_details").is_some() {
+    if usage.get("input_tokens_details").is_some_and(|v| v.is_object()) {
         return input;
     }
-    if usage.get("cache_read_input_tokens").is_some() || usage.get("cache_creation_input_tokens").is_some() {
+    if usage.get("cache_read_input_tokens").and_then(|v| v.as_u64()).is_some()
+        || usage.get("cache_creation_input_tokens").and_then(|v| v.as_u64()).is_some()
+    {
         return input.saturating_add(extract_openai_cache_read(usage))
             .saturating_add(extract_openai_cache_creation(usage));
     }

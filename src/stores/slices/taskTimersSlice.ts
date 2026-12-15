@@ -27,6 +27,7 @@ export const createTaskTimersSlice: StateCreator<
       const hasRunningTask = state.tasks.some(
         (task) =>
           (task.status === 'running' || task.isTimerRunning === true) &&
+          !state.activeQuestions[task.id] &&
           task.status !== 'done' &&
           task.status !== 'paused' &&
           task.status !== 'blocked' &&
@@ -44,6 +45,7 @@ export const createTaskTimersSlice: StateCreator<
         tasks: state.tasks.map((task) => {
           const isActivelyRunning =
             (task.status === 'running' || task.isTimerRunning === true) &&
+            !state.activeQuestions[task.id] &&
             task.status !== 'done' &&
             task.status !== 'paused' &&
             task.status !== 'blocked' &&

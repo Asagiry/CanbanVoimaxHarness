@@ -40,6 +40,8 @@ export function computeToolTimeSec(
 
   for (const t of toolList) {
     if (!t) continue;
+    // Exclude human-wait interactive tools from agent tool runtime
+    if (t.toolName === 'question' || t.toolName === 'ask_user') continue;
     if (t.status === 'running' && t.createdAt) {
       sumMs += Math.max(0, Date.now() - t.createdAt);
     } else if (typeof t.durationMs === 'number' && t.durationMs > 0) {
@@ -53,6 +55,9 @@ export function computeToolTimeSec(
     for (let i = 0; i < feed.length; i++) {
       const item = feed[i];
       if (item && (item.type === 'tool' || item.tool)) {
+        if (item.type === 'question' || item.tool?.toolName === 'question' || item.tool?.toolName === 'ask_user') {
+          continue;
+        }
         const rawToolDur =
           item.tool?.durationMs ?? (item.tool as unknown as { duration_ms?: unknown } | undefined)?.duration_ms;
         const rawItemDur =

@@ -4,7 +4,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use anyhow::{bail, Context, Result};
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 use crate::agent::{TodoItem, ToolContext, QUESTION_REGISTRY};
 use crate::db::ActivityItem;
@@ -170,6 +170,37 @@ pub async fn execute_question(
         .unwrap_or("unknown")
         .to_string();
 
+    let parent_task_id = task_id_str.split('.').next().unwrap_or(&task_id_str).to_string();
+    let dialog_key = if task_id_str.contains(".sub-") && !task_id_str.contains(":sub:") {
+        format!("{}:sub:{}", parent_task_id, task_id_str)
+    } else {
+        task_id_str.clone()
+    };
+
+    // Cross-turn deduplication: if the user already answered this question earlier in this task,
+    // return the recorded answer immediately without re-prompting the human.
+    if let Ok(history) = crate::db::load_dialog_items(repo_root, &dialog_key) {
+        for item in history.iter().rev() {
+            if item.item_type == "question" {
+                let prev_text = item.content.as_deref().unwrap_or("");
+                let prev_answer = item
+                    .tool
+                    .as_ref()
+                    .and_then(|t| {
+                        t.get("selectedAnswer")
+                            .or_else(|| t.get("params").and_then(|p| p.get("selectedAnswer")))
+                    })
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.trim().is_empty());
+                if let Some(ans) = prev_answer {
+                    if crate::agent::subagent_runtime::are_questions_duplicate(prev_text, text) {
+                        return Ok(format!("User answered (previously recorded): {}", ans));
+                    }
+                }
+            }
+        }
+    }
+
     // 1. Thread-safe oneshot channel registration (zero-polling)
     let (tx, mut rx) = tokio::sync::oneshot::channel::<String>();
     {
@@ -179,7 +210,6 @@ pub async fn execute_question(
 
     // 2. Persist activity item in SQLite dialog_items with type: "question"
     let timestamp_str = chrono::Utc::now().to_rfc3339();
-    let parent_task_id = task_id_str.split('.').next().unwrap_or(&task_id_str).to_string();
     let question_payload = serde_json::json!({
         "taskId": task_id_str,
         "parentTaskId": parent_task_id,
@@ -204,12 +234,20 @@ pub async fn execute_question(
         images: None,
     };
 
-    if let Err(e) = crate::db::append_dialog_items(repo_root, &task_id_str, &[activity_item]) {
+    if let Err(e) = crate::db::append_dialog_items(repo_root, &dialog_key, &[activity_item]) {
         eprintln!("CVH [question]: Failed to persist question activity item: {}", e);
     }
 
-    // 3. Emit Tauri event agent:question with { taskId, questionId, text, options, multiple }
+    // 3. Mark session Paused while waiting on human & emit agent:question
     if let Some(ref app) = ctx.app_handle {
+        if let Some(state_ref) = app.try_state::<crate::commands::AppState>() {
+            state_ref
+                .session_registry
+                .update_status(&task_id_str, crate::agent::session_registry::SessionStatus::Paused);
+            if let Some(summary) = state_ref.session_registry.get_session(&task_id_str) {
+                let _ = app.emit("agent:session_status", &summary);
+            }
+        }
         let _ = app.emit(
             "agent:question",
             serde_json::json!({
@@ -242,6 +280,17 @@ pub async fn execute_question(
         }
     };
 
+    if let Some(ref app) = ctx.app_handle {
+        if let Some(state_ref) = app.try_state::<crate::commands::AppState>() {
+            state_ref
+                .session_registry
+                .update_status(&task_id_str, crate::agent::session_registry::SessionStatus::Running);
+            if let Some(summary) = state_ref.session_registry.get_session(&task_id_str) {
+                let _ = app.emit("agent:session_status", &summary);
+            }
+        }
+    }
+
     // 5. Update question activity item in SQLite dialog_items to locked/answered state
     let answered_item = crate::db::ActivityItem {
         id: format!("q-{}", question_id),
@@ -265,7 +314,7 @@ pub async fn execute_question(
         duration_ms: None,
         images: None,
     };
-    let _ = crate::db::append_dialog_items(repo_root, &task_id_str, &[answered_item]);
+    let _ = crate::db::append_dialog_items(repo_root, &dialog_key, &[answered_item]);
 
     Ok(answer)
 }

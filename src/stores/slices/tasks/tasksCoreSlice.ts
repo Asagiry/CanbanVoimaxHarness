@@ -78,7 +78,8 @@ export const createTasksCoreSlice: StateCreator<BoardState, [], [], TasksCoreSli
         const prevQuestions = get().activeQuestions;
         const prunedQuestions: Record<string, (typeof prevQuestions)[string]> = {};
         for (const [k, v] of Object.entries(prevQuestions)) {
-          if (liveIds.has(k)) prunedQuestions[k] = v;
+          const rootId = k.split('.')[0];
+          if (liveIds.has(k) || liveIds.has(rootId)) prunedQuestions[k] = v;
         }
         set({ tasks: mapped, hookStates: nextHookStates, activeQuestions: prunedQuestions, isTauriConnected: true, isLoadingTasks: false });
         return;

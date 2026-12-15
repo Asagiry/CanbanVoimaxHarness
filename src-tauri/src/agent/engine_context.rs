@@ -204,18 +204,15 @@ pub async fn resolve_initial_agent_context(
         } else {
             let root_c = config.repo_root.clone();
             let tid_c = config.task_id.clone();
-            let items_opt = tokio::task::spawn_blocking(move || {
-                crate::db::load_dialog_items_between(&root_c, &tid_c, 0, context_cursor).ok()
+            let dialog_items = tokio::task::spawn_blocking(move || {
+                crate::db::load_dialog_items_between(&root_c, &tid_c, 0, context_cursor)
             })
             .await
-            .map_err(|e| anyhow::anyhow!("Failed to join dialog load task: {e}"))?;
-            if let Some(dialog_items) = items_opt {
-                let reconstructed = reconstruct_messages_from_dialog(system_prompt, &initial_user_prompt, &dialog_items);
-                if reconstructed.len() > 2 {
-                    Some((0, reconstructed))
-                } else {
-                    None
-                }
+            .map_err(|e| anyhow::anyhow!("Failed to join dialog load task: {e}"))?
+            .map_err(anyhow::Error::msg)?;
+            let reconstructed = reconstruct_messages_from_dialog(system_prompt, &initial_user_prompt, &dialog_items);
+            if reconstructed.len() > 2 {
+                Some((0, reconstructed))
             } else {
                 None
             }
@@ -318,16 +315,20 @@ where
     F: Fn(crate::agent::types::AgentEvent),
 {
     let context_window = config.context_window.unwrap_or(128_000) as usize;
-    let compaction_threshold = context_window;
+    let compaction_threshold = (context_window * 85) / 100;
     let current_tokens = compactor::estimate_tokens(messages);
 
     if current_tokens >= compaction_threshold {
         let target_window = (context_window * 3) / 4;
+        let preserve_initial_user = messages
+            .get(1)
+            .is_some_and(|m| m.role == crate::llm::Role::User && !compactor::is_compacted_summary(&m.role, m.as_str().unwrap_or("")));
+        let condense_start = if preserve_initial_user { 2 } else { 1 };
         let condense_end = messages.len().saturating_sub(4);
-        let llm_summary = if condense_end > 2 {
+        let llm_summary = if condense_end > condense_start + 1 {
             let summary = compactor::condense_context_with_llm(
                 &config.task_id,
-                &messages[1..condense_end],
+                &messages[condense_start..condense_end],
                 &config.model,
                 &config.base_url,
                 config.api_key.as_deref(),
@@ -343,14 +344,18 @@ where
         let mut summary_text_opt = llm_summary.clone();
         let mut compacted_count = 0usize;
         if let Some(ref summary) = llm_summary {
-            let mut next_messages = Vec::with_capacity(messages.len() - (condense_end - 1) + 1);
+            let mut next_messages = Vec::with_capacity(messages.len().saturating_sub(condense_end - condense_start) + 1);
             next_messages.push(messages[0].clone());
+            if preserve_initial_user {
+                next_messages.push(messages[1].clone());
+            }
             next_messages.push(crate::llm::ChatMessage::user(format!(
                 "# Compacted Context Summary\n\n{}",
                 summary
             )));
             next_messages.extend_from_slice(&messages[condense_end..]);
-            compacted_count = condense_end - 1;
+            crate::agent::sanitizer::repair_tool_pairs(&mut next_messages);
+            compacted_count = condense_end.saturating_sub(condense_start);
             *messages = next_messages;
         }
         if compactor::estimate_tokens(messages) > target_window {
