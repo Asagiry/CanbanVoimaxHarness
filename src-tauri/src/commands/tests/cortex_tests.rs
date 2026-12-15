@@ -559,11 +559,19 @@ use std::path::PathBuf;
         });
 
         // save b_tool first, then a_tool → list must be sorted by name
-        let rel_b = save_custom_tool_file(&base, "b_tool", "B desc", params.clone(), "echo b")
+        let rel_b = save_custom_tool_file(&base, "b_tool", "B desc", params.clone(), "echo b", None, None)
             .await
             .expect("save b_tool");
         assert_eq!(rel_b, ".cvh/tools/b_tool.json");
-        let rel_a = save_custom_tool_file(&base, "a_tool", "A desc", params.clone(), "echo a")
+        let rel_a = save_custom_tool_file(
+            &base,
+            "a_tool",
+            "A desc",
+            params.clone(),
+            "echo a",
+            Some(120),
+            Some("stdin".to_string()),
+        )
             .await
             .expect("save a_tool");
         assert_eq!(rel_a, ".cvh/tools/a_tool.json");
@@ -577,6 +585,8 @@ use std::path::PathBuf;
         assert_eq!(parsed.description, "A desc");
         assert_eq!(parsed.command, "echo a");
         assert_eq!(parsed.parameters, params);
+        assert_eq!(parsed.timeout_seconds, Some(120));
+        assert_eq!(parsed.input_mode.as_deref(), Some("stdin"));
 
         let listed = list_custom_tools_in(&base).await;
         let names: Vec<String> = listed.iter().map(|t| t.name.clone()).collect();
@@ -604,7 +614,7 @@ use std::path::PathBuf;
         let params = serde_json::json!({"type": "object"});
 
         for bad in ["", "BadName", "with space", "has-dash", "a/b", "имя", "name!"] {
-            let res = save_custom_tool_file(&base, bad, "d", params.clone(), "cmd").await;
+            let res = save_custom_tool_file(&base, bad, "d", params.clone(), "cmd", None, None).await;
             assert!(res.is_err(), "expected invalid name error for '{}'", bad);
             let del = delete_custom_tool_file(&base, bad).await;
             assert!(del.is_err(), "expected delete invalid name error for '{}'", bad);
@@ -627,7 +637,7 @@ use std::path::PathBuf;
             serde_json::Value::Null,
         ] {
             let res =
-                save_custom_tool_file(&base, "good_name", "d", non_obj, "cmd").await;
+                save_custom_tool_file(&base, "good_name", "d", non_obj, "cmd", None, None).await;
             assert!(res.is_err(), "expected parameters-object error");
         }
         // nothing was written
@@ -658,7 +668,7 @@ use std::path::PathBuf;
         let tools_dir = base.join(".cvh").join("tools");
         tokio::fs::create_dir_all(&tools_dir).await.expect("test dir");
 
-        save_custom_tool_file(&base, "good_tool", "ok", serde_json::json!({"type": "object"}), "echo ok")
+        save_custom_tool_file(&base, "good_tool", "ok", serde_json::json!({"type": "object"}), "echo ok", None, None)
             .await
             .expect("save good");
         // broken json + non-json file must be silently skipped
@@ -681,4 +691,29 @@ use std::path::PathBuf;
 
         let _ = tokio::fs::remove_dir_all(&base).await;
         let _ = tokio::fs::remove_dir_all(&empty_base).await;
+    }
+
+
+    #[tokio::test]
+    async fn test_custom_tool_validates_timeout_and_input_mode() {
+        let base =
+            PathBuf::from("target").join(format!("cvh_tools_opts_{}", uuid::Uuid::new_v4()));
+        tokio::fs::create_dir_all(&base).await.expect("test dir");
+        let params = serde_json::json!({"type": "object"});
+
+        assert!(save_custom_tool_file(&base, "t_zero", "d", params.clone(), "cmd", Some(0), None).await.is_err());
+        assert!(save_custom_tool_file(&base, "t_huge", "d", params.clone(), "cmd", Some(601), None).await.is_err());
+        assert!(save_custom_tool_file(&base, "t_badmode", "d", params.clone(), "cmd", None, Some("env".to_string())).await.is_err());
+
+        // "args" normalizes to None so JSON stays clean
+        save_custom_tool_file(&base, "t_args", "d", params, "cmd {{args}}", Some(30), Some("args".to_string()))
+            .await
+            .expect("save args");
+        let raw = tokio::fs::read_to_string(base.join(".cvh").join("tools").join("t_args.json"))
+            .await
+            .expect("read t_args");
+        assert!(!raw.contains("input_mode"));
+        assert!(raw.contains("\"timeout_seconds\": 30"));
+
+        let _ = tokio::fs::remove_dir_all(&base).await;
     }

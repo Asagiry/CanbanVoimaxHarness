@@ -11,6 +11,10 @@ pub struct CustomToolConfig {
     pub description: String,
     pub parameters: serde_json::Value,
     pub command: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_mode: Option<String>,
 }
 
 pub async fn load_custom_tools(repo_root: &Path) -> Vec<CustomToolConfig> {

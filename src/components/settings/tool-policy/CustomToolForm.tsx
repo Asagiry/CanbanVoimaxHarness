@@ -94,14 +94,26 @@ export function CustomToolRows({
               <tr className="bg-[#f9f9fb] dark:bg-[#0b0b0e] border-b border-[#ebebeb] dark:border-[#212126]">
                 <td colSpan={2 + agents.length} className="p-3">
                   <div className="space-y-1.5 text-xs font-mono">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#666666] dark:text-[#71717a]">
-                        {t('toolPolicy.commandPrefix')} <code className="bg-[#f4f4f5] dark:bg-[#232328] px-1 py-0.5 rounded">{customTool.command}</code>
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 text-[#666666] dark:text-[#71717a]">
+                        <span>
+                          {t('toolPolicy.commandPrefix')} <code className="bg-[#f4f4f5] dark:bg-[#232328] px-1 py-0.5 rounded">{customTool.command}</code>
+                        </span>
+                        {customTool.input_mode === 'stdin' && (
+                          <span className="rounded border border-[#ebebeb] dark:border-[#2c2c33] bg-[#f4f4f5] dark:bg-[#17171b] px-1.5 py-0.5 text-[10px]">
+                            stdin
+                          </span>
+                        )}
+                        {customTool.timeout_seconds !== undefined && (
+                          <span className="rounded border border-[#ebebeb] dark:border-[#2c2c33] bg-[#f4f4f5] dark:bg-[#17171b] px-1.5 py-0.5 text-[10px] tabular-nums">
+                            {customTool.timeout_seconds}s
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => void onDeleteCustomTool(customTool.name)}
-                        className="px-2 py-1 rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs flex items-center gap-1 cursor-pointer"
+                        className="px-2 py-1 rounded text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs flex items-center gap-1 cursor-pointer shrink-0"
                       >
                         <Trash2 className="h-3 w-3" />
                         {t('common.delete')}
@@ -137,6 +149,8 @@ export default function CustomToolForm({
   const [customDescription, setCustomDescription] = useState('');
   const [customCommand, setCustomCommand] = useState('');
   const [customParamsText, setCustomParamsText] = useState('{}');
+  const [customInputMode, setCustomInputMode] = useState<'args' | 'stdin'>('args');
+  const [customTimeoutText, setCustomTimeoutText] = useState('');
   const [customSaving, setCustomSaving] = useState(false);
 
   const handleAddCustomTool = async (e: React.FormEvent) => {
@@ -173,13 +187,33 @@ export default function CustomToolForm({
       return;
     }
 
+    let timeoutSeconds: number | undefined;
+    const timeoutRaw = customTimeoutText.trim();
+    if (timeoutRaw !== '') {
+      const parsedTimeout = Number(timeoutRaw);
+      if (!Number.isInteger(parsedTimeout) || parsedTimeout < 1 || parsedTimeout > 600) {
+        setCustomFormError(t('toolPolicy.errTimeoutRange'));
+        return;
+      }
+      timeoutSeconds = parsedTimeout;
+    }
+
     setCustomSaving(true);
     try {
-      await saveCustomToolIpc({ name, description, parameters, command });
+      await saveCustomToolIpc({
+        name,
+        description,
+        parameters,
+        command,
+        timeout_seconds: timeoutSeconds,
+        input_mode: customInputMode === 'stdin' ? 'stdin' : undefined,
+      });
       setCustomName('');
       setCustomDescription('');
       setCustomCommand('');
       setCustomParamsText('{}');
+      setCustomInputMode('args');
+      setCustomTimeoutText('');
       await onToolSaved();
     } catch (err) {
       setCustomFormError(err instanceof Error ? err.message : String(err));
@@ -220,7 +254,32 @@ export default function CustomToolForm({
               type="text"
               value={customCommand}
               onChange={(e) => setCustomCommand(e.target.value)}
-              placeholder="my-script --input {args}"
+              placeholder={customInputMode === 'stdin' ? 'npx tsx jarvis/cvh-tool.mjs' : 'my-script --input {{args}}'}
+              className="w-full px-3 py-1.5 rounded-md bg-white dark:bg-[#111114] border border-[#ebebeb] dark:border-[#2c2c33] text-[#171717] dark:text-[#f4f4f5] placeholder:text-[#8f8f8f] dark:placeholder:text-[#71717a] focus:outline-hidden focus:border-[#171717] dark:focus:border-[#f4f4f5] font-mono text-xs transition"
+            />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label className="block font-sans text-[#4d4d4d] dark:text-[#a1a1aa] font-medium mb-1 text-[11px]">{t('toolPolicy.inputModeLabel')}</label>
+            <select
+              value={customInputMode}
+              onChange={(e) => setCustomInputMode(e.target.value === 'stdin' ? 'stdin' : 'args')}
+              className="w-full px-3 py-1.5 rounded-md bg-white dark:bg-[#111114] border border-[#ebebeb] dark:border-[#2c2c33] text-[#171717] dark:text-[#f4f4f5] focus:outline-hidden focus:border-[#171717] dark:focus:border-[#f4f4f5] font-mono text-xs transition"
+            >
+              <option value="args">{t('toolPolicy.inputModeArgs')}</option>
+              <option value="stdin">{t('toolPolicy.inputModeStdin')}</option>
+            </select>
+          </div>
+          <div>
+            <label className="block font-sans text-[#4d4d4d] dark:text-[#a1a1aa] font-medium mb-1 text-[11px]">{t('toolPolicy.timeoutLabel')}</label>
+            <input
+              type="number"
+              min={1}
+              max={600}
+              value={customTimeoutText}
+              onChange={(e) => setCustomTimeoutText(e.target.value)}
+              placeholder="60"
               className="w-full px-3 py-1.5 rounded-md bg-white dark:bg-[#111114] border border-[#ebebeb] dark:border-[#2c2c33] text-[#171717] dark:text-[#f4f4f5] placeholder:text-[#8f8f8f] dark:placeholder:text-[#71717a] focus:outline-hidden focus:border-[#171717] dark:focus:border-[#f4f4f5] font-mono text-xs transition"
             />
           </div>

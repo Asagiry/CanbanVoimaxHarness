@@ -5,6 +5,8 @@ export interface CustomTool {
   description: string;
   parameters: Record<string, unknown>;
   command: string;
+  timeout_seconds?: number;
+  input_mode?: 'args' | 'stdin';
 }
 
 export interface AgentMatrixItem {
@@ -100,7 +102,14 @@ export async function fetchCustomToolsIpc(): Promise<CustomTool[]> {
 
 export async function saveCustomToolIpc(payload: CustomTool): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke<string>('save_custom_tool', { ...payload });
+  await invoke<string>('save_custom_tool', {
+    name: payload.name,
+    description: payload.description,
+    parameters: payload.parameters,
+    command: payload.command,
+    timeoutSeconds: payload.timeout_seconds ?? null,
+    inputMode: payload.input_mode ?? null,
+  });
 }
 
 export async function deleteCustomToolIpc(name: string): Promise<void> {

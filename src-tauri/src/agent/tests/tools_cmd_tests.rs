@@ -832,3 +832,26 @@ static QUESTION_TEST_MUTEX: std::sync::LazyLock<tokio::sync::Mutex<()>> = std::s
         let cmd = res.expect("bash single-quoted args");
         assert!(cmd.starts_with("python tool.py '"));
     }
+
+    #[tokio::test]
+    async fn test_run_scoped_command_with_stdin_passes_utf8_json_safely() {
+        let payload = serde_json::json!({
+            "msg": "Привет, $(whoami) | & > \"quotes\"\nline2"
+        });
+        let bytes = serde_json::to_vec(&payload).expect("serialize payload");
+        let abort = Arc::new(AtomicBool::new(false));
+        let cwd = std::env::current_dir().expect("cwd");
+        let res = crate::agent::command_runner::run_scoped_command_with_stdin(
+            &cwd,
+            r#"node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(d.msg);""#,
+            std::time::Duration::from_secs(15),
+            abort,
+            None,
+            None,
+            Some(&bytes),
+        )
+        .await
+        .expect("run_scoped_command_with_stdin");
+        assert!(res.success, "expected exit 0, stderr: {}", res.stderr);
+        assert_eq!(res.stdout, "Привет, $(whoami) | & > \"quotes\"\nline2");
+    }

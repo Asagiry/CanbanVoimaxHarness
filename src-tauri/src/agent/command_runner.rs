@@ -4,6 +4,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use crate::hooks::{
     build_windows_cmd_raw_arg, kill_process_tree, read_pipe_capped, MAX_PIPE_CAPTURE_BYTES,
@@ -204,6 +205,18 @@ pub async fn run_scoped_command(
     repo_root: Option<&Path>,
     shell: Option<&str>,
 ) -> Result<crate::hooks::HookExecutionResult> {
+    run_scoped_command_with_stdin(cwd, cmd_str, timeout, abort_flag, repo_root, shell, None).await
+}
+
+pub async fn run_scoped_command_with_stdin(
+    cwd: &Path,
+    cmd_str: &str,
+    timeout: Duration,
+    abort_flag: Arc<AtomicBool>,
+    repo_root: Option<&Path>,
+    shell: Option<&str>,
+    stdin_input: Option<&[u8]>,
+) -> Result<crate::hooks::HookExecutionResult> {
     #[cfg(target_os = "windows")]
     let mut cmd = {
         let req_shell = shell.unwrap_or("bash").to_lowercase();
@@ -256,7 +269,11 @@ pub async fn run_scoped_command(
     };
 
     cmd.current_dir(cwd);
-    cmd.stdin(Stdio::null());
+    if stdin_input.is_some() {
+        cmd.stdin(Stdio::piped());
+    } else {
+        cmd.stdin(Stdio::null());
+    }
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
@@ -293,10 +310,18 @@ pub async fn run_scoped_command(
     let pid = child.id();
     let mut tree_guard = crate::hooks::ProcessTreeGuard::new(pid);
 
+    let stdin_pipe = child.stdin.take();
     let stdout_pipe = child.stdout.take().context("Failed to take stdout")?;
     let stderr_pipe = child.stderr.take().context("Failed to take stderr")?;
 
     let run_task = async {
+        let stdin_write = async {
+            if let (Some(mut pipe), Some(bytes)) = (stdin_pipe, stdin_input) {
+                let _ = pipe.write_all(bytes).await;
+                let _ = pipe.shutdown().await;
+            }
+        };
+
         let stdout_drain = async {
             let (buf, truncated) = read_pipe_capped(stdout_pipe, MAX_PIPE_CAPTURE_BYTES).await;
             let mut s = decode_output_bytes(&buf);
@@ -314,7 +339,7 @@ pub async fn run_scoped_command(
             }
             s
         };
-        let (stdout_str, stderr_str) = tokio::join!(stdout_drain, stderr_drain);
+        let ((), stdout_str, stderr_str) = tokio::join!(stdin_write, stdout_drain, stderr_drain);
         let status = child.wait().await?;
         Ok::<crate::hooks::HookExecutionResult, anyhow::Error>(crate::hooks::HookExecutionResult {
             success: status.success(),

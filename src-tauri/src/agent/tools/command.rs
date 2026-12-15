@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use anyhow::{bail, Context, Result};
 
+use crate::agent::command_runner::run_scoped_command_with_stdin;
 use crate::agent::{load_custom_tools, run_scoped_command, ToolContext};
 
 /// Parses a leading `cd [/d] <path> && <rest>` or `cd [/d] <path> & <rest>` segment,
@@ -200,22 +201,43 @@ pub async fn execute_custom_tool(
 
     let custom_tools = load_custom_tools(repo_root).await;
     if let Some(ct) = custom_tools.into_iter().find(|t| t.name == custom_tool) {
-        let cmd_str = format_custom_tool_command(&ct.command, args)?;
-        let res = run_scoped_command(
-            worktree_dir,
-            &cmd_str,
-            Duration::from_secs(60),
-            Arc::clone(abort_handle),
-            Some(repo_root),
-            None,
-        ).await?;
-        Ok(format!(
-            "[Custom Tool: {} Exit: {}]\nSTDOUT: {}\nSTDERR: {}",
-            custom_tool,
-            res.exit_code.unwrap_or(-1),
-            res.stdout.trim(),
-            res.stderr.trim()
-        ))
+        let timeout_secs = ct.timeout_seconds.unwrap_or(60).clamp(1, 600);
+        let timeout = Duration::from_secs(timeout_secs);
+        let res = if ct.input_mode.as_deref() == Some("stdin") {
+            let args_bytes = serde_json::to_vec(args)?;
+            run_scoped_command_with_stdin(
+                worktree_dir,
+                &ct.command,
+                timeout,
+                Arc::clone(abort_handle),
+                Some(repo_root),
+                None,
+                Some(&args_bytes),
+            )
+            .await?
+        } else {
+            let cmd_str = format_custom_tool_command(&ct.command, args)?;
+            run_scoped_command(
+                worktree_dir,
+                &cmd_str,
+                timeout,
+                Arc::clone(abort_handle),
+                Some(repo_root),
+                None,
+            )
+            .await?
+        };
+        let stdout = res.stdout.trim();
+        let stderr = res.stderr.trim();
+        let exit = res.exit_code.unwrap_or(-1);
+        if stderr.is_empty() {
+            Ok(format!("[Custom Tool: {} Exit: {}]\nSTDOUT: {}", custom_tool, exit, stdout))
+        } else {
+            Ok(format!(
+                "[Custom Tool: {} Exit: {}]\nSTDOUT: {}\nSTDERR: {}",
+                custom_tool, exit, stdout, stderr
+            ))
+        }
     } else {
         bail!("Unknown tool: {}", custom_tool);
     }

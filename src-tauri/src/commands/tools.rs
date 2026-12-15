@@ -53,6 +53,8 @@ pub async fn save_custom_tool_file(
     description: &str,
     parameters: serde_json::Value,
     command: &str,
+    timeout_seconds: Option<u64>,
+    input_mode: Option<String>,
 ) -> Result<String, String> {
     if !is_valid_custom_tool_name(name) {
         return Err(format!(
@@ -63,11 +65,28 @@ pub async fn save_custom_tool_file(
     if !parameters.is_object() {
         return Err("Параметр 'parameters' должен быть JSON-объектом".to_string());
     }
+    if let Some(sec) = timeout_seconds {
+        if !(1..=600).contains(&sec) {
+            return Err("Параметр 'timeout_seconds' должен быть в диапазоне 1..=600".to_string());
+        }
+    }
+    let normalized_mode = match input_mode.as_deref() {
+        None | Some("") | Some("args") => None,
+        Some("stdin") => Some("stdin".to_string()),
+        Some(other) => {
+            return Err(format!(
+                "Недопустимый режим ввода '{}': допустимы 'args' или 'stdin'",
+                other
+            ));
+        }
+    };
     let cfg = CustomToolConfig {
         name: name.to_string(),
         description: description.to_string(),
         parameters,
         command: command.to_string(),
+        timeout_seconds,
+        input_mode: normalized_mode,
     };
     let serialized =
         serde_json::to_string_pretty(&cfg).map_err(|e| format!("Failed to serialize custom tool: {}", e))?;
@@ -110,10 +129,12 @@ pub async fn save_custom_tool(
     description: String,
     parameters: serde_json::Value,
     command: String,
+    timeout_seconds: Option<u64>,
+    input_mode: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<String, String> {
     let root = state.get_root();
-    save_custom_tool_file(&root, &name, &description, parameters, &command).await
+    save_custom_tool_file(&root, &name, &description, parameters, &command, timeout_seconds, input_mode).await
 }
 
 #[tauri::command]
