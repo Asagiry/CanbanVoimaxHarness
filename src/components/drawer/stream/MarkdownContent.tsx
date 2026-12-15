@@ -1,10 +1,11 @@
-import React, { useMemo, useContext } from 'react';
+import React, { memo, useMemo, useContext } from 'react';
 import { Check } from 'lucide-react';
 import {
   parseInlineTokens,
   sanitizeMarkdownUrl,
   type InlineNode,
 } from '../../../lib/markdown';
+import { splitSettledMarkdownPrefix } from '../../../lib/markdown/streamPrefix';
 import { openExternalUrl } from '../../../lib/openUrl';
 import {
   LightboxContext,
@@ -87,25 +88,22 @@ export interface MarkdownContentProps {
   normalizeEscapedNewlines?: boolean;
 }
 
-// Lightweight Markdown Renderer for streaming assistant output
-export function MarkdownContent({
+const MarkdownTokenList = memo(function MarkdownTokenList({
   content,
-  onImageClick,
-  deferred,
+  handleImageClick,
   normalizeEscapedNewlines,
-}: MarkdownContentProps) {
-  const contextOnImageClick = useContext(LightboxContext);
-  const handleImageClick = onImageClick || contextOnImageClick;
-
+}: {
+  content: string;
+  handleImageClick?: ((src: string, alt?: string) => void) | null;
+  normalizeEscapedNewlines?: boolean;
+}) {
   const tokens = useMemo(
-    () => (deferred ? [] : getCachedMarkdownTokens(content ?? '', { normalizeEscapedNewlines })),
-    [content, deferred, normalizeEscapedNewlines]
+    () => getCachedMarkdownTokens(content, { normalizeEscapedNewlines }),
+    [content, normalizeEscapedNewlines]
   );
 
-  if (deferred) return null;
-
   return (
-    <div className="space-y-1 select-text font-sans break-words [overflow-wrap:anywhere] min-w-0">
+    <>
       {tokens.map((token, index) => {
         switch (token.type) {
           case 'code':
@@ -304,6 +302,43 @@ export function MarkdownContent({
             );
         }
       })}
+    </>
+  );
+});
+
+// Lightweight Markdown Renderer with Rune-style Settled-Prefix memoization for 60fps streaming
+export const MarkdownContent = memo(function MarkdownContent({
+  content,
+  onImageClick,
+  deferred,
+  normalizeEscapedNewlines,
+}: MarkdownContentProps) {
+  const contextOnImageClick = useContext(LightboxContext);
+  const handleImageClick = onImageClick || contextOnImageClick;
+
+  const [settledPrefix, activeTail] = useMemo(
+    () => (deferred ? ['', ''] : splitSettledMarkdownPrefix(content ?? '')),
+    [content, deferred]
+  );
+
+  if (deferred) return null;
+
+  return (
+    <div className="space-y-1 select-text font-sans break-words [overflow-wrap:anywhere] min-w-0">
+      {settledPrefix && (
+        <MarkdownTokenList
+          content={settledPrefix}
+          handleImageClick={handleImageClick}
+          normalizeEscapedNewlines={normalizeEscapedNewlines}
+        />
+      )}
+      {activeTail && (
+        <MarkdownTokenList
+          content={activeTail}
+          handleImageClick={handleImageClick}
+          normalizeEscapedNewlines={normalizeEscapedNewlines}
+        />
+      )}
     </div>
   );
-}
+});

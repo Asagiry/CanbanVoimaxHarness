@@ -9,6 +9,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { DrawerActivityItem, useDrawerStore } from '../../../stores/drawerStore';
+import { extractLatestReasoningHeading } from '../../../lib/markdown/streamPrefix';
 
 export function formatDurationCompact(ms?: number | null): string | null {
   if (ms === undefined || ms === null || !Number.isFinite(ms) || ms <= 0) return null;
@@ -118,6 +119,7 @@ export const ThoughtStreamCard = memo(function ThoughtStreamCard({
 
   const visibleText = fullText.trimStart().trimEnd();
   const isTyping = !isFinished;
+  const liveHeading = extractLatestReasoningHeading(visibleText);
 
   // Auto-scroll to bottom during live streaming unless user intentionally scrolled up
   useEffect(() => {
@@ -154,16 +156,21 @@ export const ThoughtStreamCard = memo(function ThoughtStreamCard({
           onClick={() => setIsExpanded(!isExpanded)}
           className="flex items-center justify-between px-3 py-2 bg-[#f8f8f9] dark:bg-[#17171b] hover:bg-[#f4f4f5] dark:hover:bg-[#1e1e23] cursor-pointer transition select-none"
         >
-          <div className="flex items-center gap-2 leading-none">
+          <div className="flex items-center gap-2 leading-none min-w-0 flex-1 pr-2">
             {isExpanded ? (
               <ChevronDown className="h-3.5 w-3.5 block shrink-0 text-[#666666] dark:text-[#71717a]" />
             ) : (
               <ChevronRight className="h-3.5 w-3.5 block shrink-0 text-[#666666] dark:text-[#71717a]" />
             )}
             <Brain className="h-3.5 w-3.5 block shrink-0 text-[#171717] dark:text-[#71717a]" />
-            <span className="font-mono text-xs font-semibold text-[#171717] dark:text-[#f4f4f5] leading-none">
+            <span className="font-mono text-xs font-semibold text-[#171717] dark:text-[#f4f4f5] leading-none shrink-0">
               {isReasoningTag ? '<reasoning>' : '<thinking>'}
             </span>
+            {liveHeading && (
+              <span className="font-mono text-[11px] text-[#71717a] dark:text-[#a1a1aa] truncate leading-none">
+                · {liveHeading}
+              </span>
+            )}
             {!isFinished && isTaskRunning && (
               <span className="flex items-center gap-1.5 leading-none">
                 <span className="relative flex h-2 w-2 shrink-0">
