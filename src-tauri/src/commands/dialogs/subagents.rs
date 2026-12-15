@@ -407,8 +407,283 @@ pub async fn retry_subagent(
     message: Option<String>,
     model: Option<String>,
     provider_id: Option<String>,
+    app_handle: tauri::AppHandle,
+    state: State<'_, AppState>,
 ) -> Result<(), String> {
-    crate::agent::retry_subagent_execution(Some(&parent_task_id), &subagent_id, message, model, provider_id)
+    let p_trim = parent_task_id.trim();
+    let s_trim = subagent_id.trim();
+    if crate::agent::find_subagent_session(Some(p_trim), s_trim)
+        .await
+        .is_none()
+    {
+        rehydrate_subagent_session_from_disk(
+            &state.get_root(),
+            p_trim,
+            s_trim,
+            model.as_deref(),
+            provider_id.as_deref(),
+            app_handle,
+        )
+        .await?;
+    }
+
+    crate::agent::retry_subagent_execution(Some(p_trim), s_trim, message, model, provider_id)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Rebuilds an in-memory `SubagentSession` from SQLite + parent task config after an app restart
+/// so clicking Continue / Retry on a persisted subagent works seamlessly.
+async fn rehydrate_subagent_session_from_disk(
+    root: &std::path::Path,
+    parent_task_id: &str,
+    subagent_id: &str,
+    model_override: Option<&str>,
+    provider_override: Option<&str>,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    let raw_sub_id = subagent_id
+        .strip_prefix(&format!("{}:sub:", parent_task_id))
+        .unwrap_or(subagent_id)
+        .to_string();
+    let dialog_key = if subagent_id.contains(":sub:") {
+        subagent_id.to_string()
+    } else {
+        format!("{}:sub:{}", parent_task_id, raw_sub_id)
+    };
+
+    let sub_items = crate::db::load_dialog_items(root, &dialog_key).unwrap_or_default();
+    let mut title = String::new();
+    let mut role = "general".to_string();
+    let mut prompt = String::new();
+    let mut is_bg = false;
+    let mut tool_call_id = raw_sub_id
+        .rfind(".sub-")
+        .map(|pos| raw_sub_id[(pos + 5)..].to_string());
+
+    for it in &sub_items {
+        if it.item_type == "prompt" {
+            if let Some(ref c) = it.content {
+                if !c.trim().is_empty() {
+                    prompt = c.clone();
+                }
+            }
+            if let Some(ref meta) = it.tool {
+                if let Some(t) = meta.get("title").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+                    title = t.to_string();
+                }
+                if let Some(r) = meta
+                    .get("role")
+                    .or_else(|| meta.get("persona"))
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                {
+                    role = r.to_string();
+                }
+                if meta.get("is_bg").and_then(|v| v.as_bool()) == Some(true) {
+                    is_bg = true;
+                }
+            }
+            break;
+        }
+    }
+
+    // Correlate with parent task's tool call for title/role/prompt/call_id
+    if let Ok(safe_pid) = sanitize_task_id(parent_task_id) {
+        if let Ok(parent_items) = crate::db::load_dialog_items(root, &safe_pid) {
+            for it in parent_items {
+                if it.item_type != "tool" {
+                    continue;
+                }
+                let Some(ref t) = it.tool else { continue };
+                let t_name = t.get("toolName").and_then(|v| v.as_str()).unwrap_or("");
+                if t_name != "subagent" && t_name != "subagent_bg" {
+                    continue;
+                }
+                let cid = t.get("id").and_then(|v| v.as_str());
+                let matches_id = match (cid, tool_call_id.as_deref()) {
+                    (Some(pcid), Some(tcid)) => {
+                        pcid == tcid
+                            || tcid.strip_prefix(pcid).is_some_and(|rest| rest.starts_with('-'))
+                    }
+                    (Some(pcid), None) => pcid == raw_sub_id,
+                    _ => false,
+                };
+                if matches_id {
+                    if let Some(pcid) = cid {
+                        tool_call_id = Some(pcid.to_string());
+                    }
+                    is_bg = is_bg || t_name == "subagent_bg";
+                    if let Some(params) = t.get("params") {
+                        if title.is_empty() {
+                            if let Some(v) = params.get("title").and_then(|v| v.as_str()) {
+                                title = v.to_string();
+                            }
+                        }
+                        if role == "general" {
+                            if let Some(v) = params
+                                .get("persona")
+                                .or_else(|| params.get("role"))
+                                .and_then(|v| v.as_str())
+                                .filter(|s| !s.is_empty())
+                            {
+                                role = v.to_string();
+                            }
+                        }
+                        if prompt.is_empty() {
+                            if let Some(v) = params.get("prompt").and_then(|v| v.as_str()) {
+                                prompt = v.to_string();
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
+    if sub_items.is_empty() && prompt.is_empty() {
+        return Err(format!(
+            "Subagent session not found in registry or SQLite (parent: '{}', id: '{}')",
+            parent_task_id, subagent_id
+        ));
+    }
+    if title.is_empty() {
+        title = format!("Subagent {}", raw_sub_id);
+    }
+
+    let disk_tasks = crate::commands::tasks::load_tasks_from_disk(root).await;
+    let parent_task = disk_tasks.iter().find(|t| t.id == parent_task_id);
+    let worktree_dir = parent_task
+        .and_then(|t| t.worktree_path.as_deref())
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| root.to_path_buf());
+    let stage_id = parent_task.map(|t| t.stage_id.clone());
+
+    // Resolve parent persona role from boards config
+    let parent_role = if let Some(task) = parent_task {
+        crate::config::load_boards_config(root)
+            .await
+            .ok()
+            .and_then(|bc| {
+                let b = task
+                    .board_id
+                    .as_deref()
+                    .and_then(|bid| bc.boards.iter().find(|b| b.id == bid))
+                    .or_else(|| bc.boards.iter().find(|b| b.id == bc.active_board_id))
+                    .or_else(|| bc.boards.first());
+                b.and_then(|board| board.stages.iter().find(|s| s.id == task.stage_id))
+                    .and_then(|s| s.persona.clone())
+            })
+            .unwrap_or_else(|| "developer".to_string())
+    } else {
+        "developer".to_string()
+    };
+
+    let parent_setting = crate::config::load_agent_setting(root, &parent_role).await;
+    let llm_settings = crate::config::load_llm_settings(root)
+        .await
+        .unwrap_or_default();
+
+    let resolved_model = model_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            parent_task
+                .and_then(|t| t.model.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
+        .or_else(|| {
+            parent_setting
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("inherit"))
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| llm_settings.model.clone());
+
+    let resolved_provider = provider_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            parent_task
+                .and_then(|t| t.provider_id.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        })
+        .or_else(|| {
+            parent_setting
+                .provider_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        });
+
+    let (base_url, api_key) = llm_settings.endpoint_for_pair(resolved_provider, &resolved_model);
+    let reasoning_effort = parent_task
+        .and_then(|t| t.reasoning_effort.as_deref())
+        .and_then(|e| crate::config::normalize_reasoning_effort(Some(e)))
+        .or_else(|| {
+            crate::config::normalize_reasoning_effort(parent_setting.reasoning_effort.as_deref())
+        });
+    let tool_policy = crate::config::load_tool_policies(root)
+        .await
+        .unwrap_or_default();
+
+    let owned_ctx = crate::agent::OwnedToolContext {
+        repo_root: root.to_path_buf(),
+        worktree_dir,
+        stage_id,
+        role: Some(parent_role),
+        abort_handle: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        tool_policy,
+        task_id: Some(parent_task_id.to_string()),
+        agent_allowed_tools: parent_setting.allowed_tools,
+        app_handle: Some(app_handle),
+        base_url: if base_url.is_empty() { None } else { Some(base_url) },
+        api_key,
+        model: if resolved_model.trim().is_empty() {
+            None
+        } else {
+            Some(resolved_model)
+        },
+        temperature: parent_setting.temperature,
+        reasoning_effort,
+        call_id: tool_call_id.clone(),
+    };
+
+    let retry_info = crate::agent::SubagentRetryInfo {
+        parent_task_id: parent_task_id.to_string(),
+        subagent_id: raw_sub_id.clone(),
+        tool_call_id,
+        title,
+        role,
+        prompt,
+        requested_tools: None,
+        ctx: owned_ctx,
+        status: "aborted".to_string(),
+        created_at: chrono::Utc::now().timestamp_millis(),
+        last_error: None,
+        report: None,
+        is_bg,
+        duration_ms: None,
+        steps: sub_items.len(),
+    };
+
+    let (tx, rx) = tokio::sync::oneshot::channel::<String>();
+    let session = crate::agent::SubagentSession::new(Some(tx), retry_info);
+    {
+        let mut sessions = crate::agent::SUBAGENT_SESSIONS.lock().await;
+        sessions.insert(raw_sub_id.clone(), session);
+    }
+    {
+        let mut receivers = crate::agent::SUBAGENT_RECEIVERS.lock().await;
+        receivers.insert(raw_sub_id, rx);
+    }
+    Ok(())
 }
