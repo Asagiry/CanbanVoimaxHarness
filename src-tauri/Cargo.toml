@@ -6,7 +6,7 @@ edition = "2021"
 
 [lib]
 name = "canban_voimax_harness_lib"
-crate-type = ["staticlib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -41,7 +41,7 @@ debug = false
 
 [profile.release]
 codegen-units = 16
-incremental = false
+incremental = true
 lto = false
 opt-level = 2
 panic = "abort"
