@@ -1,15 +1,8 @@
 use crate::agent::Task;
 
-/// Normalizes legacy hook moments to the canonical frontend contract:
-/// source-column exit hooks (`on_finish` / `on_exit`) are surfaced as
-/// `on_leave` so `CardHookNode`/`TaskHookStates` (which only know
-/// `on_enter` | `on_leave`) can render the running/success state.
-pub fn normalize_hook_type(hook_type: &str) -> &'static str {
-    match hook_type {
-        "on_finish" | "on_exit" => "on_leave",
-        "on_enter" => "on_enter",
-        _ => "on_leave",
-    }
+/// Normalizes hook moments to the canonical `on_enter` contract (exit/leave hooks are removed).
+pub fn normalize_hook_type(_hook_type: &str) -> &'static str {
+    "on_enter"
 }
 
 #[allow(clippy::too_many_arguments)]

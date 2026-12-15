@@ -4,8 +4,6 @@ pub mod helpers;
 pub mod pipeline;
 #[path = "transition_hooks/pipeline_enter.rs"]
 pub mod pipeline_enter;
-#[path = "transition_hooks/pipeline_leave.rs"]
-pub mod pipeline_leave;
 #[path = "transition_hooks/scripts.rs"]
 pub mod scripts;
 

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../stores/languageStore';
 import { GroupedModelOption } from './types';
@@ -8,6 +9,7 @@ export interface SteerModelMenuProps {
   groupedModels: GroupedModelOption[];
   isOpen: boolean;
   onToggle: () => void;
+  onClose?: () => void;
   onSelectPair: (providerId: string, modelId: string) => void;
 }
 
@@ -17,12 +19,33 @@ export function SteerModelMenu({
   groupedModels,
   isOpen,
   onToggle,
+  onClose,
   onSelectPair,
 }: SteerModelMenuProps) {
   const { t } = useTranslation();
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const close = () => (onClose ? onClose() : onToggle());
+    const handleMouseDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        close();
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', handleMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose, onToggle]);
 
   return (
-    <div className="relative flex items-center gap-2 min-w-0 max-w-full">
+    <div ref={containerRef} className="relative flex items-center gap-2 min-w-0 max-w-full">
       <button
         type="button"
         onClick={onToggle}

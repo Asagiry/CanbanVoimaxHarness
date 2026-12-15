@@ -241,6 +241,7 @@ export default function DrawerSteerBar({
                 groupedModels={groupedModels}
                 isOpen={isModelMenuOpen}
                 onToggle={() => setIsModelMenuOpen(!isModelMenuOpen)}
+                onClose={() => setIsModelMenuOpen(false)}
                 onSelectPair={(providerId, modId) => {
                   onSelectPair(providerId, modId);
                   setIsModelMenuOpen(false);

@@ -61,19 +61,14 @@ export default function StageContextMenu({
   const enterHookDef =
     currentStage.hooks?.['on_enter'] ??
     (currentStage.onEnterScript ? { script: currentStage.onEnterScript } : undefined);
-  const leaveHookDef =
-    currentStage.hooks?.['on_leave'] ??
-    currentStage.hooks?.['on_exit'] ??
-    currentStage.hooks?.['on_finish'];
 
   const currentEnterScript = getHookScript(enterHookDef) ?? '';
-  const currentLeaveScript = getHookScript(leaveHookDef) ?? '';
 
   const [draftTitle, setDraftTitle] = useState(currentStage.title);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renameSaving, setRenameSaving] = useState(false);
 
-  const [scriptType, setScriptType] = useState<'on_enter' | 'on_leave'>('on_enter');
+  const scriptType = 'on_enter' as const;
   const [draftScript, setDraftScript] = useState('');
   const [scriptError, setScriptError] = useState<string | null>(null);
   const [scriptSaving, setScriptSaving] = useState(false);
@@ -210,13 +205,9 @@ export default function StageContextMenu({
     const nextHooks: Record<string, HookDefinition> = { ...prevHooks };
 
     if (!raw) {
-      delete nextHooks[scriptType];
-      if (scriptType === 'on_leave') {
-        delete nextHooks['on_exit'];
-        delete nextHooks['on_finish'];
-      }
+      delete nextHooks['on_enter'];
     } else {
-      nextHooks[scriptType] = { script: raw };
+      nextHooks['on_enter'] = { script: raw };
     }
 
     const prev = stages;
@@ -280,18 +271,10 @@ export default function StageContextMenu({
           isProtected={isProtected}
           canChangeAgent={canChangeAgent}
           currentEnterScript={currentEnterScript}
-          currentLeaveScript={currentLeaveScript}
           onOpenRename={() => setMode('rename')}
           onOpenPersona={() => setMode('persona')}
           onOpenEnterScript={() => {
             setDraftScript(currentEnterScript);
-            setScriptType('on_enter');
-            setScriptError(null);
-            setMode('script');
-          }}
-          onOpenLeaveScript={() => {
-            setDraftScript(currentLeaveScript);
-            setScriptType('on_leave');
             setScriptError(null);
             setMode('script');
           }}
@@ -333,7 +316,7 @@ export default function StageContextMenu({
         <StageScriptView
           scriptType={scriptType}
           currentEnterScript={currentEnterScript}
-          currentLeaveScript={currentLeaveScript}
+          currentLeaveScript=""
           draftScript={draftScript}
           setDraftScript={setDraftScript}
           scriptError={scriptError}

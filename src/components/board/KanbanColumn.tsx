@@ -102,10 +102,7 @@ function KanbanColumn({
 
   const enterHookDef =
     column.hooks?.['on_enter'] ?? (column.onEnterScript ? { script: column.onEnterScript } : undefined);
-  const leaveHookDef =
-    column.hooks?.['on_leave'] ?? column.hooks?.['on_exit'] ?? column.hooks?.['on_finish'];
   const hasEnterHook = Boolean(getHookScript(enterHookDef));
-  const hasLeaveHook = Boolean(getHookScript(leaveHookDef));
 
   return (
     <Draggable draggableId={column.id} index={index} isDragDisabled={isPinned}>
@@ -187,18 +184,9 @@ function KanbanColumn({
           </h3>
         </div>
 
-        {/* Right Slot: On Leave Hook Badge or invisible spacer */}
+        {/* Right Slot: spacer to keep column title centered */}
         <div className="w-6 shrink-0 flex items-center justify-end">
-          {leaveHookDef && hasLeaveHook ? (
-            <StageHookBadge
-              side="right"
-              hookDef={leaveHookDef}
-              stageTitle={column.title}
-              accentColor={assignedAgentColor}
-            />
-          ) : (
-            <span className="w-5 h-5 block" aria-hidden="true" />
-          )}
+          <span className="w-5 h-5 block" aria-hidden="true" />
         </div>
       </div>
 

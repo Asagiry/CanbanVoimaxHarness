@@ -150,17 +150,16 @@ Authoritative rules for `.cvh/hooks/` and column lifecycle scripts.
 
 ## 1. Hook Configuration Schema & Invocation Triggers
 Columns declare transition hooks in configuration (`boards.json`) within the `hooks` object:
-- `hooks.on_enter`: Executes when a task enters the stage.
-- `hooks.on_leave`: Executes when a task exits the stage.
+- `hooks.on_enter`: Executes when a task enters the stage. (Only `on_enter` hooks are supported; exit/leave hooks are not used.)
 
 ### Hook Declaration Formats
 Hooks support two schema formats:
 1. **Object format (Recommended)** with `script` and `description`:
    ```json
    "hooks": {
-     "on_leave": {
-       "script": ".cvh/hooks/on_review_finish.bat",
-       "description": "Сливает утвержденную feature-ветку в main, отправляет в origin/main и удаляет изолированный worktree"
+     "on_enter": {
+       "script": ".cvh/hooks/worktree-start.ps1",
+       "description": "Создает изолированный worktree и ветку задачи"
      }
    }
    ```
@@ -169,7 +168,7 @@ Hooks support two schema formats:
 2. **String scalar format (Compact / Legacy)**:
    ```json
    "hooks": {
-     "on_leave": ".cvh/hooks/create_worktree.bat"
+     "on_enter": ".cvh/hooks/worktree-start.ps1"
    }
    ```
 
@@ -208,7 +207,6 @@ Gatekeeper sensors execute inside `CVH_WORKTREE_PATH` before any card advance. I
 ## 5. Hook Execution on `advance_task` & Subtask Handover Protocol
 During autonomous transitions via `advance_task`:
 1. **Hook Sequence Enforcement**:
-   - `on_leave` / `on_exit` hook of current stage is executed.
    - `gatekeeperSensor` of target stage is executed.
    - `on_enter` hook of target stage is executed.
    - If any hook/sensor fails, the transition is blocked immediately: NO new subtasks are created, verdict is set to `CHANGES_REQUESTED`, status is kept `running` (if column has persona/autorun), and error details are injected into task dialog and autorun prompt.

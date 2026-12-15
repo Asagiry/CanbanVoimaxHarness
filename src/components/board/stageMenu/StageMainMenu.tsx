@@ -1,15 +1,13 @@
-import { ArrowRightToLine, ArrowRightFromLine } from 'lucide-react';
+import { ArrowRightToLine } from 'lucide-react';
 import { useTranslation } from '../../../stores/languageStore';
 
 export interface StageMainMenuProps {
   isProtected: boolean;
   canChangeAgent: boolean;
   currentEnterScript: string;
-  currentLeaveScript: string;
   onOpenRename: () => void;
   onOpenPersona: () => void;
   onOpenEnterScript: () => void;
-  onOpenLeaveScript: () => void;
   onDelete: () => void;
 }
 
@@ -17,11 +15,9 @@ export function StageMainMenu({
   isProtected,
   canChangeAgent,
   currentEnterScript,
-  currentLeaveScript,
   onOpenRename,
   onOpenPersona,
   onOpenEnterScript,
-  onOpenLeaveScript,
   onDelete,
 }: StageMainMenuProps) {
   const { t } = useTranslation();
@@ -59,22 +55,6 @@ export function StageMainMenu({
         {currentEnterScript && (
           <span className="ml-2 font-mono text-[10px] text-[#8f8f8f] dark:text-[#71717a] truncate max-w-[120px]">
             {currentEnterScript.split(/[\\/]/).pop()}
-          </span>
-        )}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        onClick={onOpenLeaveScript}
-        className="w-full px-3 py-1.5 text-left hover:bg-[#f4f4f5] dark:hover:bg-[#232328] cursor-pointer flex items-center justify-between"
-      >
-        <span className="flex items-center gap-1.5 min-w-0">
-          <ArrowRightFromLine className="h-3.5 w-3.5 block shrink-0 text-amber-600 dark:text-amber-400 stroke-[2.2]" />
-          <span>{t('columnMenu.leaveScript')}</span>
-        </span>
-        {currentLeaveScript && (
-          <span className="ml-2 font-mono text-[10px] text-[#8f8f8f] dark:text-[#71717a] truncate max-w-[120px]">
-            {currentLeaveScript.split(/[\\/]/).pop()}
           </span>
         )}
       </button>

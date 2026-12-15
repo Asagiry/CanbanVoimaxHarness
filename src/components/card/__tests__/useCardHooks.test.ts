@@ -121,7 +121,7 @@ describe('useCardHooks left/right routing', () => {
     expect(h.hasRightHook).toBe(false);
   });
 
-  it('c) running on_leave in current column stays on RIGHT node', () => {
+  it('c) legacy on_leave state is ignored (only on_enter hooks are rendered)', () => {
     const hookState: HookExecutionState = {
       hookName: '.cvh/hooks/on_leave_dev.bat',
       stageId: 'dev',
@@ -133,35 +133,8 @@ describe('useCardHooks left/right routing', () => {
 
     const h = capture(task, devColumn);
 
-    expect(h.hasRightHook).toBe(true);
-    expect(h.effectiveRightState?.status).toBe('running');
-    expect(h.effectiveRightHookType).toBe('on_leave');
-    expect(h.isEnterRunningTarget).toBe(false);
-  });
-
-  it('d) transition on_leave from previous column stays on LEFT', () => {
-    const hookState: HookExecutionState = {
-      hookName: '.cvh/hooks/on_leave_dev.bat',
-      stageId: 'dev',
-      hookType: 'on_leave',
-      status: 'success',
-      startedAt: 1005000,
-      durationMs: 500,
-    };
-    const task = createTask({
-      stageId: 'review',
-      previousStageId: 'dev',
-      createdAt: 1000000,
-      stageEnteredAt: 1005100,
-      hookStates: { on_leave: hookState },
-    });
-
-    const h = capture(task, reviewColumn);
-
-    expect(h.isTransitionHookFromResult).toBe(true);
-    expect(h.hasLeftHook).toBe(true);
-    expect(h.effectiveLeftState?.hookName).toBe('.cvh/hooks/on_leave_dev.bat');
-    expect(h.effectiveLeftHookType).toBe('on_leave');
+    expect(h.hasRightHook).toBe(false);
+    expect(h.isTransitionHookFromResult).toBe(false);
   });
 
   it('f) subtask in review with on_enter success from parent clone surfaces on LEFT', () => {

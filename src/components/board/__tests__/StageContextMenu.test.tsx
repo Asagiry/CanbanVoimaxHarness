@@ -154,7 +154,7 @@ describe('StageContextMenu: Agent Assignment and On Enter / On Leave Hooks', () 
       expect(html).not.toContain('Сменить агента');
       expect(html).toContain('Переименовать');
       expect(html).toContain('Скрипт входа');
-      expect(html).toContain('Скрипт выхода');
+      expect(html).not.toContain('Скрипт выхода');
     });
 
     it('does NOT render "Сменить агента" for ready (terminal stage)', () => {
@@ -164,7 +164,7 @@ describe('StageContextMenu: Agent Assignment and On Enter / On Leave Hooks', () 
       expect(html).not.toContain('Сменить агента');
       expect(html).toContain('Переименовать');
       expect(html).toContain('Скрипт входа');
-      expect(html).toContain('Скрипт выхода');
+      expect(html).not.toContain('Скрипт выхода');
     });
 
     it('renders "Сменить агента" for regular intermediate stages (dev, review)', () => {
@@ -183,21 +183,19 @@ describe('StageContextMenu: Agent Assignment and On Enter / On Leave Hooks', () 
       const { html } = renderMenu({ stage, x: 100, y: 100, onClose: vi.fn() });
       expect(html).not.toContain('Change Agent');
       expect(html).toContain('Entry Script');
-      expect(html).toContain('Exit Script');
+      expect(html).not.toContain('Exit Script');
     });
   });
 
-  describe('2. Dual Hook Menu Items (On Enter and On Leave)', () => {
-    it('displays script basename on the button for stages with on_leave hook', () => {
-      // backlog has .cvh/hooks/create_worktree.bat -> basename is create_worktree.bat
+  describe('2. Entry Hook Menu Item (On Enter only)', () => {
+    it('does NOT render legacy on_leave script button in menu', () => {
       const backlogStage = mockStages.find((s) => s.id === 'backlog')!;
       const { html: htmlBacklog } = renderMenu({ stage: backlogStage, x: 100, y: 100, onClose: vi.fn() });
-      expect(htmlBacklog).toContain('create_worktree.bat');
+      expect(htmlBacklog).not.toContain('create_worktree.bat');
 
-      // review has .cvh/hooks/on_review_finish.bat -> basename is on_review_finish.bat
       const reviewStage = mockStages.find((s) => s.id === 'review')!;
       const { html: htmlReview } = renderMenu({ stage: reviewStage, x: 100, y: 100, onClose: vi.fn() });
-      expect(htmlReview).toContain('on_review_finish.bat');
+      expect(htmlReview).not.toContain('on_review_finish.bat');
     });
 
     it('displays script basename on the button for stages with on_enter hook', () => {

@@ -62,63 +62,23 @@ export function useCardHooks(
   );
   const enterRunningState = isEnterRunningTarget ? rawEnterHookState : undefined;
 
-  const leaveHookDef =
-    taskColumn?.hooks?.['on_leave'] ||
-    taskColumn?.hooks?.['on_exit'] ||
-    taskColumn?.hooks?.['on_finish'];
-  const leaveHookName = getHookScript(leaveHookDef);
-  const leaveHookDescription = getHookDescription(leaveHookDef);
-  const leaveHookState = taskHooks?.on_leave;
-
-  // Check predecessor column in board order
-  const currentColIndex = columns.findIndex((c) => c.id === task.stageId);
-  const prevCol = currentColIndex > 0 ? columns[currentColIndex - 1] : null;
-
-  const stageEntryTime = task.stageEnteredAt || task.createdAt || 0;
-  const hookDuration = leaveHookState?.durationMs || 0;
-  const isRecentHook =
-    Boolean(leaveHookState?.startedAt) &&
-    stageEntryTime > 0 &&
-    (leaveHookState!.startedAt >= stageEntryTime - hookDuration - 10000 ||
-      Math.abs(stageEntryTime - leaveHookState!.startedAt) <= hookDuration + 10000);
-
-  const matchesPreviousStage = task.previousStageId
-    ? task.previousStageId === leaveHookState?.stageId
-    : Boolean(prevCol && prevCol.id === leaveHookState?.stageId);
-
-  const isTransitionHookFromResult = Boolean(
-    !enterHookState &&
-    leaveHookState &&
-    leaveHookState.stageId !== task.stageId &&
-    matchesPreviousStage &&
-    (isRecentHook || !stageEntryTime)
-  );
-
-  const effectiveLeftState =
-    enterHookState || (isTransitionHookFromResult ? leaveHookState : undefined);
-  const effectiveLeftHookName =
-    enterHookName ||
-    effectiveLeftState?.hookName ||
-    (isTransitionHookFromResult ? leaveHookState?.hookName : undefined);
-  const effectiveLeftHookType: 'on_enter' | 'on_leave' = isTransitionHookFromResult ? 'on_leave' : 'on_enter';
+  const leaveHookDescription: string | undefined = undefined;
+  const isTransitionHookFromResult = false;
+  const effectiveLeftState = enterHookState;
+  const effectiveLeftHookName = enterHookName || effectiveLeftState?.hookName;
+  const effectiveLeftHookType: 'on_enter' | 'on_leave' = 'on_enter';
   const hasLeftHook = Boolean(enterHookName || effectiveLeftState);
 
   const sourceStageCol = effectiveLeftState?.stageId
     ? columns.find((c) => c.id === effectiveLeftState.stageId)
     : undefined;
   const sourceStageTitle = sourceStageCol?.title || effectiveLeftState?.stageId;
-  const sourceLeaveDef =
-    sourceStageCol?.hooks?.['on_leave'] ||
-    sourceStageCol?.hooks?.['on_exit'] ||
-    sourceStageCol?.hooks?.['on_finish'];
-  const transitionHookDescription = getHookDescription(sourceLeaveDef);
+  const transitionHookDescription: string | undefined = undefined;
 
-  const hasLeaveStateHere = Boolean(leaveHookState && leaveHookState.stageId === task.stageId);
-  const effectiveRightState =
-    hasLeaveStateHere ? leaveHookState : enterRunningState;
-  const effectiveRightHookName = leaveHookName || effectiveRightState?.hookName;
-  const effectiveRightHookType: 'on_enter' | 'on_leave' = hasLeaveStateHere ? 'on_leave' : 'on_enter';
-  const hasRightHook = Boolean(leaveHookName || effectiveRightState);
+  const effectiveRightState = enterRunningState;
+  const effectiveRightHookName = effectiveRightState?.hookName;
+  const effectiveRightHookType: 'on_enter' | 'on_leave' = 'on_enter';
+  const hasRightHook = Boolean(effectiveRightState);
 
   const targetCol = enterRunningState?.stageId
     ? columns.find((c) => c.id === enterRunningState.stageId)
