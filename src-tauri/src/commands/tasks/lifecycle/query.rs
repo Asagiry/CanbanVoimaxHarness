@@ -26,6 +26,12 @@ pub async fn list_tasks(state: State<'_, AppState>) -> Result<Vec<Task>, String>
                 &format!("Reconciling orphan running task '{}' to idle (no active Tokio agent found)", t.id),
             );
             t.status = Some("idle".to_string());
+            let _ = crate::db::mark_running_tools_as_aborted(&root, &t.id, false);
+            if let Ok(sub_keys) = crate::db::list_subagent_dialog_keys(&root, &t.id) {
+                for sub_key in sub_keys {
+                    let _ = crate::db::mark_running_tools_as_aborted(&root, &sub_key, true);
+                }
+            }
             reconciled = true;
         }
     }

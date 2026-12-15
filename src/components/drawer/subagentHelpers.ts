@@ -109,7 +109,11 @@ export function getSubagentsForTask(
         (params?.subagent_id as string) ||
         toolIdToSubagentId[t.id] ||
         t.id;
-      const existing = map.get(subId);
+      const existing =
+        map.get(subId) ||
+        Array.from(map.values()).find(
+          (s) => s.toolCallId === t.id || s.id.includes(`.sub-${t.id}`)
+        );
       const isBg =
         t.toolName === 'subagent_bg' ||
         (params?.is_bg === true) ||

@@ -67,6 +67,8 @@ pub struct TelemetrySummary {
     pub cache_hit_rate: f64,
     #[serde(default)]
     pub turn_count: i64,
+    #[serde(default)]
+    pub last_input_tokens: i64,
 }
 
 /// Records a telemetry metric row into SQLite table.
@@ -165,6 +167,16 @@ pub fn db_get_telemetry_summary(root: &Path, task_id: &str) -> Result<TelemetryS
     } else {
         0.0
     };
+    let last_input_tokens: i64 = conn
+        .query_row(
+            "SELECT input_tokens FROM telemetry \
+             WHERE task_id = ?1 OR LOWER(task_id) = LOWER(?1) \
+             ORDER BY created_at DESC LIMIT 1",
+            params![task_id],
+            |r| r.get(0),
+        )
+        .unwrap_or(0)
+        .max(0);
     Ok(TelemetrySummary {
         total_input_tokens: total_input,
         total_cached_tokens: total_cached,
@@ -172,6 +184,7 @@ pub fn db_get_telemetry_summary(root: &Path, task_id: &str) -> Result<TelemetryS
         total_tokens: total_input + total_output,
         cache_hit_rate,
         turn_count: turn_count.max(0),
+        last_input_tokens,
     })
 }
 

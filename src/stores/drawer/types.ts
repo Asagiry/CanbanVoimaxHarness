@@ -33,6 +33,7 @@ export interface TaskTelemetrySummary {
   totalTokens: number;
   cacheHitRate: number;
   turnCount: number;
+  lastInputTokens?: number;
 }
 
 export interface DrawerMetaState {

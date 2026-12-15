@@ -244,15 +244,24 @@ pub async fn list_subagents(
                 }
             }
 
-            let tool_call_id = raw_sub_id.rfind(".sub-").map(|pos| raw_sub_id[(pos + 5)..].to_string());
+            let mut tool_call_id = raw_sub_id.rfind(".sub-").map(|pos| raw_sub_id[(pos + 5)..].to_string());
 
             let mut is_bg = false;
             let mut matched_tool_created_at: Option<i64> = None;
-            // Correlate with parent_subagent_tools if possible
+            // Correlate with parent_subagent_tools (handling optional `-<6hex>` suffix on raw_sub_id)
             if let Some(pt) = parent_subagent_tools.iter().find(|p| {
-                (p.call_id.is_some() && tool_call_id.is_some() && p.call_id == tool_call_id)
-                    || (!prompt.is_empty() && p.prompt == prompt)
+                let id_matches = match (&p.call_id, &tool_call_id) {
+                    (Some(pcid), Some(tcid)) => {
+                        pcid == tcid
+                            || tcid.strip_prefix(pcid.as_str()).is_some_and(|rest| rest.starts_with('-'))
+                    }
+                    _ => false,
+                };
+                id_matches || (!prompt.is_empty() && p.prompt == prompt)
             }) {
+                if pt.call_id.is_some() {
+                    tool_call_id = pt.call_id.clone();
+                }
                 is_bg = pt.is_bg;
                 matched_tool_created_at = pt.created_at;
                 if !pt.title.is_empty() {
@@ -271,8 +280,14 @@ pub async fn list_subagents(
                 }
                 if status != "error" {
                     if pt.status == "running" {
-                        status = "running".to_string();
-                    } else if pt.status == "failed" {
+                        // Only report "running" if there is a live in-memory session;
+                        // after app restart, stale SQLite "running" tools must show as paused/aborted.
+                        status = if result_map.contains_key(&raw_sub_id) {
+                            "running".to_string()
+                        } else {
+                            "aborted".to_string()
+                        };
+                    } else if pt.status == "failed" || pt.status == "aborted" {
                         status = "error".to_string();
                     }
                 }

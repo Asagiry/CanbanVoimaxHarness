@@ -105,6 +105,7 @@ export function useContextGaugeMetrics({
       currentEstimatedTokens,
       resolvedCompactTokens,
       tokenOverride,
+      lastTelemetryInputTokens: telemetrySummary?.lastInputTokens,
       telemetry,
       textChars,
       promptChars,
@@ -117,7 +118,7 @@ export function useContextGaugeMetrics({
     });
   }, [
     taskId, persona, currentEstimatedTokens, resolvedCompactTokens, tokenOverride,
-    telemetry, thoughts, outputs, tools, feed,
+    telemetrySummary?.lastInputTokens, telemetry, thoughts, outputs, tools, feed,
   ]);
 
   const {

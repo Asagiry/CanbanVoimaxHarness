@@ -126,6 +126,7 @@ export interface ComputeTokenBreakdownParams {
   currentEstimatedTokens?: number;
   resolvedCompactTokens?: number;
   tokenOverride?: number;
+  lastTelemetryInputTokens?: number;
   telemetry?: TaskTelemetry;
   textChars: number;
   promptChars?: number;
@@ -143,6 +144,7 @@ export function computeTokenBreakdown({
   currentEstimatedTokens,
   resolvedCompactTokens,
   tokenOverride,
+  lastTelemetryInputTokens,
   telemetry,
   textChars,
   promptChars = 0,
@@ -210,11 +212,20 @@ export function computeTokenBreakdown({
     liveThoughtTokens = Math.max(0, rawThoughtTokens - settledThoughtTokens);
   }
 
+  const persistedInputTokens =
+    typeof lastTelemetryInputTokens === 'number' &&
+    Number.isFinite(lastTelemetryInputTokens) &&
+    lastTelemetryInputTokens > 0
+      ? lastTelemetryInputTokens
+      : undefined;
+
   let baseTotal: number;
   if (currentEstimatedTokens !== undefined) {
     baseTotal = currentEstimatedTokens;
   } else if ((telemetry?.inputTokens || 0) > 0) {
     baseTotal = telemetry!.inputTokens;
+  } else if (persistedInputTokens !== undefined) {
+    baseTotal = persistedInputTokens;
   } else if (resolvedCompactTokens !== undefined || tokenOverride !== undefined) {
     baseTotal = (tokenOverride ?? resolvedCompactTokens)!;
   } else {
@@ -223,6 +234,8 @@ export function computeTokenBreakdown({
       baseTool +
       Math.max(thoughtsLen > 0 || hasMessages ? 100 : 0, rawMsgTokens + rawThoughtTokens);
   }
+
+  const useProportionalThreeWay = !hasTelemetryInput && persistedInputTokens !== undefined;
 
   const splitRemContent = (remAfterThought: number): { toolOut: number; msg: number } => {
     if (remAfterThought <= 0) return { toolOut: 0, msg: 0 };
@@ -235,6 +248,16 @@ export function computeTokenBreakdown({
     }
     const toolOut = Math.min(remAfterThought, rawToolOutputTokens);
     return { toolOut, msg: Math.max(0, remAfterThought - toolOut) };
+  };
+
+  const splitThreeWay = (rem: number): { thought: number; toolOut: number; msg: number } => {
+    const rawSum = settledThoughtTokens + rawToolOutputTokens + rawDialogTextTokens;
+    if (rem <= 0) return { thought: 0, toolOut: 0, msg: 0 };
+    if (rawSum <= 0) return { thought: 0, toolOut: 0, msg: rem };
+    const th = Math.round(rem * (settledThoughtTokens / rawSum));
+    const to = Math.round(rem * (rawToolOutputTokens / rawSum));
+    const m = Math.max(0, rem - th - to);
+    return { thought: th, toolOut: to, msg: m };
   };
 
   let total = baseTotal + liveThoughtTokens;
@@ -283,11 +306,18 @@ export function computeTokenBreakdown({
       const rem = baseTotal - fixedOverhead;
       sys = baseSystem;
       tool = baseTool;
-      const settledThought = Math.min(rem, settledThoughtTokens);
-      const split = splitRemContent(Math.max(0, rem - settledThought));
-      toolOut = split.toolOut;
-      msg = split.msg;
-      thought = settledThought + liveThoughtTokens;
+      if (useProportionalThreeWay) {
+        const split = splitThreeWay(rem);
+        thought = split.thought;
+        toolOut = split.toolOut;
+        msg = split.msg;
+      } else {
+        const settledThought = Math.min(rem, settledThoughtTokens);
+        const split = splitRemContent(Math.max(0, rem - settledThought));
+        toolOut = split.toolOut;
+        msg = split.msg;
+        thought = settledThought + liveThoughtTokens;
+      }
     }
   }
 
@@ -298,7 +328,7 @@ export function computeTokenBreakdown({
     toolOutputTokens: toolOut,
     thoughtTokens: thought,
     messageTokens: msg,
-    isEstimate: !isTelemetryEstimate && total > 0,
+    isEstimate: !isTelemetryEstimate && persistedInputTokens === undefined && total > 0,
   };
 }
 
