@@ -314,7 +314,14 @@ pub async fn maybe_compact_turn_context<F>(
 where
     F: Fn(crate::agent::types::AgentEvent),
 {
-    let context_window = config.context_window.unwrap_or(128_000) as usize;
+    let disk_cw = if !config.role.trim().is_empty() {
+        crate::config::load_agent_setting(&config.repo_root, &config.role)
+            .await
+            .context_window
+    } else {
+        None
+    };
+    let context_window = disk_cw.or(config.context_window).unwrap_or(128_000) as usize;
     let compaction_threshold = (context_window * 85) / 100;
     let current_tokens = compactor::estimate_tokens(messages);
 

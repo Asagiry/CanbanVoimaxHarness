@@ -70,17 +70,33 @@ export function useContextGaugeMetrics({
 
   const textCache = useRef(createTextCharsCache());
 
-  const { totalUsedTokens, systemPromptTokens, toolDefTokens, thoughtTokens, messageTokens, isEstimate } = useMemo(() => {
+  const { totalUsedTokens, systemPromptTokens, toolDefTokens, toolOutputTokens, thoughtTokens, messageTokens, isEstimate } = useMemo(() => {
     const thoughtsArr = thoughts ?? [];
     const outputsArr = outputs ?? [];
     const toolsArr = tools ?? [];
-    const textChars = computeIncrementalTextChars(thoughtsArr, outputsArr, textCache.current);
+    let textChars = computeIncrementalTextChars(thoughtsArr, outputsArr, textCache.current);
     let thoughtChars = 0;
     if (thoughtsArr.length > 0) {
       for (const th of thoughtsArr) thoughtChars += (th?.content ?? '').length;
     } else if (feed && feed.length > 0) {
       for (const it of feed) {
         if (it.type === 'thought') thoughtChars += (it.content ?? '').length;
+      }
+    }
+    let promptChars = 0;
+    let feedToolOutputChars = 0;
+    if (feed && feed.length > 0) {
+      for (const it of feed) {
+        if (it.type === 'prompt') {
+          promptChars += (it.content ?? '').length;
+        } else if (outputsArr.length === 0 && it.type === 'output') {
+          textChars += (it.content ?? '').length;
+        } else if (toolsArr.length === 0 && it.type === 'tool' && it.tool) {
+          feedToolOutputChars +=
+            (it.tool.stdout?.length || 0) +
+            (it.tool.stderr?.length || 0) +
+            JSON.stringify(it.tool.params || {}).length;
+        }
       }
     }
     return computeTokenBreakdown({
@@ -91,6 +107,8 @@ export function useContextGaugeMetrics({
       tokenOverride,
       telemetry,
       textChars,
+      promptChars,
+      toolOutputChars: feedToolOutputChars,
       thoughtChars,
       thoughtsLen: thoughtsArr.length,
       outputsLen: outputsArr.length,
@@ -106,6 +124,7 @@ export function useContextGaugeMetrics({
     percent,
     systemPct,
     toolPct,
+    toolOutputPct,
     thoughtPct,
     msgPct,
     usedTokensK,
@@ -117,7 +136,7 @@ export function useContextGaugeMetrics({
     miniStrokeDashoffset,
     strokeColor,
   } = computeGaugeGeometry(
-    { totalUsedTokens, systemPromptTokens, toolDefTokens, thoughtTokens, messageTokens },
+    { totalUsedTokens, systemPromptTokens, toolDefTokens, toolOutputTokens, thoughtTokens, messageTokens },
     effectiveLimit
   );
 
@@ -175,10 +194,12 @@ export function useContextGaugeMetrics({
     maxTokensK,
     systemPct,
     toolPct,
+    toolOutputPct,
     thoughtPct,
     msgPct,
     systemPromptTokens,
     toolDefTokens,
+    toolOutputTokens,
     thoughtTokens,
     messageTokens,
     isEstimate,

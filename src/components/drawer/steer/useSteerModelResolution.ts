@@ -1,4 +1,5 @@
 import React from 'react';
+import { normalizeReasoningEffort } from '../../../types';
 import type { KanbanTask, ReasoningEffort } from '../../../types';
 import { useDrawerStore } from '../../../stores/drawerStore';
 import { useBoardStore } from '../../../stores/boardStore';
@@ -6,6 +7,27 @@ import { useCortexStore } from '../../../stores/cortexStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { getSubagentOrderMap } from '../subagentHelpers';
 import { GroupedModelOption } from './types';
+
+export function resolveSteerEffort(params: {
+  activeSubagentId: string | null;
+  subConfigEffort?: string | null;
+  subPersonaEffort?: string | null;
+  taskEffort?: string | null;
+  parentPersonaEffort?: string | null;
+}): { resolvedTaskEffort: string | null | undefined; personaEffort: string | null } {
+  const { activeSubagentId, subConfigEffort, subPersonaEffort, taskEffort, parentPersonaEffort } = params;
+  if (!activeSubagentId) {
+    return {
+      resolvedTaskEffort: taskEffort,
+      personaEffort: subPersonaEffort ?? null,
+    };
+  }
+  const normalizedSubPersona = normalizeReasoningEffort(subPersonaEffort);
+  return {
+    resolvedTaskEffort: subConfigEffort ?? normalizedSubPersona ?? taskEffort,
+    personaEffort: normalizedSubPersona ?? parentPersonaEffort ?? null,
+  };
+}
 
 export function useSteerModelResolution(task: KanbanTask, selectableModels: string[]) {
   const activeSubagentId = useDrawerStore((s) => s.activeSubagentId);
@@ -96,7 +118,13 @@ export function useSteerModelResolution(task: KanbanTask, selectableModels: stri
   const providerModelLabel = pairProvider
     ? `${pairProvider.name} / ${modelDisplay}`
     : modelDisplay;
-  const personaEffort = matchedPersona?.reasoningEffort || null;
+  const { resolvedTaskEffort, personaEffort } = resolveSteerEffort({
+    activeSubagentId,
+    subConfigEffort: subConfig?.reasoningEffort,
+    subPersonaEffort: matchedPersona?.reasoningEffort,
+    taskEffort: task.reasoningEffort,
+    parentPersonaEffort: parentMatchedPersona?.reasoningEffort,
+  });
 
   const groupedModels: GroupedModelOption[] = React.useMemo(() => {
     const flat = providers.flatMap((p) => p.models.map((m) => ({
@@ -124,6 +152,7 @@ export function useSteerModelResolution(task: KanbanTask, selectableModels: stri
     matchedPersona,
     modelId,
     providerModelLabel,
+    resolvedTaskEffort,
     personaEffort,
     subConfig,
     groupedModels,

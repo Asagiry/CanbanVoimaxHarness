@@ -77,7 +77,7 @@ pub fn run_inprocess_subagent(
         let subagent_engine = ReActEngine::new(subagent_driver);
         let mut stream_retries = 0;
         let mut recent_tool_calls: Vec<(String, String)> = Vec::new();
-        let sub_context_window = subagent_setting.context_window.unwrap_or(128_000) as usize;
+        let initial_sub_context_window = subagent_setting.context_window;
 
         loop {
             sub_turn += 1;
@@ -105,6 +105,23 @@ pub fn run_inprocess_subagent(
             if ctx.abort_handle.load(Ordering::SeqCst) {
                 break;
             }
+
+            // Re-read context_window dynamically each turn and inherit parent persona's limit
+            // when the subagent role has no dedicated setting file (prevents premature 128K compaction).
+            let sub_context_window = {
+                let own_cw = crate::config::load_agent_setting(&ctx.repo_root, &role)
+                    .await
+                    .context_window;
+                let parent_cw = match ctx.role.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
+                    Some(parent_role) if own_cw.is_none() => {
+                        crate::config::load_agent_setting(&ctx.repo_root, parent_role)
+                            .await
+                            .context_window
+                    }
+                    _ => None,
+                };
+                own_cw.or(parent_cw).or(initial_sub_context_window).unwrap_or(128_000) as usize
+            };
 
             maybe_compact_messages(&mut sub_messages, sub_context_window);
 

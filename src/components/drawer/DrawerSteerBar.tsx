@@ -64,8 +64,8 @@ export default function DrawerSteerBar({
     matchedPersona,
     modelId,
     providerModelLabel,
+    resolvedTaskEffort,
     personaEffort,
-    subConfig,
     groupedModels,
   } = useSteerModelResolution(task, selectableModels);
 
@@ -248,7 +248,7 @@ export default function DrawerSteerBar({
                 }}
               />
               <EffortSelector
-                taskEffort={activeSubagentId ? (subConfig?.reasoningEffort ?? task.reasoningEffort) : task.reasoningEffort}
+                taskEffort={resolvedTaskEffort}
                 personaEffort={personaEffort}
                 onSelectEffort={onSelectEffort}
                 onOpen={() => setIsModelMenuOpen(false)}

@@ -211,6 +211,10 @@ export async function saveRulesAction(set: CortexSet, get: CortexGet): Promise<v
     set({ saveFeedback: null });
   }, 2800);
 
+  if (activeFile.type === 'settings') {
+    void get().loadAgentPersonas();
+  }
+
   void get().refreshCvhGitStatus();
 }
 

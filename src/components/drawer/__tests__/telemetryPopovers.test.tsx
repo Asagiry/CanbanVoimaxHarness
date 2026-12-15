@@ -417,4 +417,51 @@ describe('ContextGauge Component UI Invariants', () => {
     });
     expect(resWithSummary.effectiveTurns).toBe(25);
   });
+
+  it('separates toolOutputTokens from messageTokens and preserves exact total sum', () => {
+    const breakdown = computeTokenBreakdown({
+      taskId: 'SHOOTING-007.sub-1',
+      telemetry: {
+        inputTokens: 121206,
+        outputTokens: 500,
+        cacheReadTokens: 100000,
+        cacheCreationTokens: 0,
+        cacheHitRate: 82,
+        systemTokens: 280,
+        toolTokens: 1480,
+        settledThoughtChars: 33935,
+      },
+      textChars: 4400,
+      promptChars: 2200,
+      thoughtChars: 33935,
+      thoughtsLen: 5,
+      outputsLen: 2,
+      tools: [
+        {
+          id: 't-read-1',
+          toolName: 'read_file',
+          timestamp: '2026-12-15T11:00:00Z',
+          durationMs: 20,
+          status: 'success',
+          params: { path: 'src/game/engine.ts' },
+          stdout: 'x'.repeat(198000),
+        },
+      ],
+      feedLen: 10,
+    });
+
+    expect(breakdown.systemPromptTokens).toBe(280);
+    expect(breakdown.toolDefTokens).toBe(1480);
+    expect(breakdown.thoughtTokens).toBe(Math.round(33935 / 2.2));
+    expect(breakdown.toolOutputTokens).toBeGreaterThan(95000);
+    expect(breakdown.messageTokens).toBeLessThan(6000);
+    expect(
+      breakdown.systemPromptTokens +
+        breakdown.toolDefTokens +
+        breakdown.toolOutputTokens +
+        breakdown.thoughtTokens +
+        breakdown.messageTokens
+    ).toBe(breakdown.totalUsedTokens);
+    expect(breakdown.totalUsedTokens).toBe(121206);
+  });
 });

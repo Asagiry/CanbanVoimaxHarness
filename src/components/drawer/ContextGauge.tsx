@@ -170,10 +170,12 @@ export default function ContextGauge({
           maxTokensK={metrics.maxTokensK}
           systemPct={metrics.systemPct}
           toolPct={metrics.toolPct}
+          toolOutputPct={metrics.toolOutputPct}
           thoughtPct={metrics.thoughtPct}
           msgPct={metrics.msgPct}
           systemPromptTokens={metrics.systemPromptTokens}
           toolDefTokens={metrics.toolDefTokens}
+          toolOutputTokens={metrics.toolOutputTokens}
           thoughtTokens={metrics.thoughtTokens}
           messageTokens={metrics.messageTokens}
           isEstimate={metrics.isEstimate}

@@ -4,10 +4,12 @@ export interface ContextPopoverProps {
   maxTokensK: number;
   systemPct: number;
   toolPct: number;
+  toolOutputPct?: number;
   thoughtPct?: number;
   msgPct: number;
   systemPromptTokens: number;
   toolDefTokens: number;
+  toolOutputTokens?: number;
   thoughtTokens?: number;
   messageTokens: number;
   isEstimate?: boolean;
@@ -22,10 +24,12 @@ export function ContextPopover({
   maxTokensK,
   systemPct,
   toolPct,
+  toolOutputPct = 0,
   thoughtPct = 0,
   msgPct,
   systemPromptTokens,
   toolDefTokens,
+  toolOutputTokens = 0,
   thoughtTokens = 0,
   messageTokens,
   isEstimate,
@@ -66,6 +70,13 @@ export function ContextPopover({
               title={`Tool definitions: ~${toolDefTokens.toLocaleString('ru-RU')}`}
             />
           )}
+          {toolOutputTokens > 0 && (
+            <div
+              style={{ width: `${toolOutputPct}%` }}
+              className="h-full bg-[#14b8a6] transition-all duration-200"
+              title={`Tool outputs: ~${toolOutputTokens.toLocaleString('ru-RU')}`}
+            />
+          )}
           {thoughtTokens > 0 && (
             <div
               style={{ width: `${thoughtPct}%` }}
@@ -101,6 +112,16 @@ export function ContextPopover({
             </div>
             <span className="font-mono text-xs text-[#171717] dark:text-[#f4f4f5] tabular-nums">
               ~{toolDefTokens.toLocaleString('ru-RU')}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <span className="w-2.5 h-2.5 rounded-xs bg-[#14b8a6] shrink-0" />
+              <span className="text-[#666666] dark:text-[#71717a]">Выводы инструментов</span>
+            </div>
+            <span className="font-mono text-xs text-[#171717] dark:text-[#f4f4f5] tabular-nums">
+              ~{toolOutputTokens.toLocaleString('ru-RU')}
             </span>
           </div>
 
