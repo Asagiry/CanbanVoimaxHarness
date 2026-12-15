@@ -3,10 +3,10 @@ import { flushStreamChunks, clearStreamChunkBuffer } from '../../stores/drawer/s
 import type { TextBuffer } from './types';
 
 /**
- * Micro-batching window for streaming SSE tokens.
- * Coalesces consecutive chunks of the same type within 150ms into a single Zustand store mutation.
+ * Frame-paced micro-batching window (~60fps) for streaming SSE tokens.
+ * Coalesces consecutive chunks within one animation frame without artificial slowdown.
  */
-export const TEXT_FLUSH_MS = 150;
+export const TEXT_FLUSH_MS = 16;
 
 /** Keeps channel/attempt ordering while batching frequent stream updates. */
 export class TextBufferManager {
@@ -44,7 +44,7 @@ export class TextBufferManager {
       console.warn('[TextBufferManager] dropping chunk streamId mismatch', { taskId, streamId, activeStreamId: state.activeStreamIds[taskId] });
       return;
     }
-    state.setActiveAgentTask(taskId, true);
+    if (!state.activeAgentTaskIds[taskId]) state.setActiveAgentTask(taskId, true);
     if (state.generationStartTime[taskId] == null) state.setGenerationStartTime(taskId, Date.now());
     state.recordStreamedChars(taskId, text.length);
     const buffer = this.getBuffer(taskId);
