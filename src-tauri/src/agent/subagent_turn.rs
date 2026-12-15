@@ -114,8 +114,32 @@ pub async fn execute_subagent_turn_tools(
             continue;
         }
 
-        let parsed_args: serde_json::Value =
-            serde_json::from_str(&tc.function.arguments).unwrap_or_else(|_| serde_json::json!({}));
+        let parsed_args: serde_json::Value = {
+            let trimmed = tc.function.arguments.trim();
+            if trimmed.is_empty() {
+                serde_json::json!({})
+            } else {
+                match serde_json::from_str::<serde_json::Value>(trimmed) {
+                    Ok(v) if v.is_object() => v,
+                    Ok(_) => {
+                        let err_msg = format!(
+                            "Invalid JSON arguments for '{}': expected a JSON object, got non-object value",
+                            tc.function.name
+                        );
+                        sub_messages.push(ChatMessage::tool_response(tc.id.clone(), err_msg));
+                        continue;
+                    }
+                    Err(e) => {
+                        let err_msg = format!(
+                            "Invalid JSON arguments for '{}': {}",
+                            tc.function.name, e
+                        );
+                        sub_messages.push(ChatMessage::tool_response(tc.id.clone(), err_msg));
+                        continue;
+                    }
+                }
+            }
+        };
 
         if canonical_tool_name(&tc.function.name) == "question" {
             let qtext = parsed_args

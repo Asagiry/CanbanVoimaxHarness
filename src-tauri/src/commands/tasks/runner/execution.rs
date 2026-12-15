@@ -53,7 +53,7 @@ pub(crate) async fn run_agent_inner(
         for (k, entry) in map.iter() {
             let aborted = entry.abort_flag.load(Ordering::SeqCst);
             let finished = if let Ok(guard) = entry.join_handle.try_lock() {
-                guard.as_ref().map(|h| h.is_finished()).unwrap_or(true)
+                guard.as_ref().map(|h| h.is_finished()).unwrap_or(false)
             } else {
                 false
             };

@@ -402,6 +402,31 @@ pub async fn handle_agent_run_completion(
 ) {
     let project_path_str = root_task.to_string_lossy().to_string();
 
+    // Stale worker guard: if a replacement worker has already taken over this task slot,
+    // only mark our own session Finished and exit without touching the replacement's state/context/DB.
+    let is_superseded = app
+        .try_state::<AppState>()
+        .and_then(|state_ref| {
+            let map = state_ref.active_agents.lock().ok()?;
+            let key = AppState::agent_key(&root_task, &tid);
+            map.get(&key)
+                .map(|entry| !Arc::ptr_eq(&entry.abort_flag, &abort_flag_task))
+        })
+        .unwrap_or(false);
+
+    if is_superseded {
+        if let Some(state_ref) = app.try_state::<AppState>() {
+            state_ref.session_registry.update_status(
+                &session_id_task,
+                crate::agent::session_registry::SessionStatus::Finished,
+            );
+            if let Some(summary) = state_ref.session_registry.get_session(&session_id_task) {
+                let _ = app.emit("agent:session_status", &summary);
+            }
+        }
+        return;
+    }
+
     match &result {
         Ok(final_response) => {
             crate::logger::cvh_log_with_details(

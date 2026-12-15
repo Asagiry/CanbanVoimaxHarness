@@ -119,8 +119,48 @@ where
             batch: batch_info.clone(),
         });
 
-        let parsed_args: serde_json::Value =
-            serde_json::from_str(&tc.function.arguments).unwrap_or_else(|_| serde_json::json!({}));
+        let parsed_args: serde_json::Value = {
+            let trimmed = tc.function.arguments.trim();
+            if trimmed.is_empty() {
+                serde_json::json!({})
+            } else {
+                match serde_json::from_str::<serde_json::Value>(trimmed) {
+                    Ok(v) if v.is_object() => v,
+                    Ok(_) => {
+                        let err_msg = format!(
+                            "Invalid JSON arguments for '{}': expected a JSON object, got non-object value",
+                            tc.function.name
+                        );
+                        event_sink(AgentEvent::ToolResult {
+                            id: tc.id.clone(),
+                            name: tc.function.name.clone(),
+                            result: err_msg.clone(),
+                            success: false,
+                            duration_ms: Some(0.0),
+                            batch: batch_info.clone(),
+                        });
+                        messages.push(ChatMessage::tool_response(tc.id.clone(), err_msg));
+                        continue;
+                    }
+                    Err(e) => {
+                        let err_msg = format!(
+                            "Invalid JSON arguments for '{}': {}",
+                            tc.function.name, e
+                        );
+                        event_sink(AgentEvent::ToolResult {
+                            id: tc.id.clone(),
+                            name: tc.function.name.clone(),
+                            result: err_msg.clone(),
+                            success: false,
+                            duration_ms: Some(0.0),
+                            batch: batch_info.clone(),
+                        });
+                        messages.push(ChatMessage::tool_response(tc.id.clone(), err_msg));
+                        continue;
+                    }
+                }
+            }
+        };
 
         let norm_name = canonical_tool_name(&tc.function.name);
         let is_sub = norm_name == "subagent" || norm_name == "subagent_bg";

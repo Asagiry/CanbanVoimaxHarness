@@ -416,31 +416,31 @@ pub fn run_inprocess_subagent(
             let duration_ms = start_instant.elapsed().as_millis() as f64;
             if let Some((_, session)) = find_subagent_session(Some(&parent_id), &subagent_id).await {
                 let mut info = session.retry_info.lock().await;
-                info.status = "aborted".to_string();
-                info.last_error = Some("Прервано пользователем".to_string());
+                info.status = "paused".to_string();
+                info.last_error = Some("На паузе — направьте субагента для продолжения".to_string());
                 info.duration_ms = Some(duration_ms);
-                if let Some(sender) = session.sender.lock().await.take() {
-                    let _ = sender.send("[Субагент прерван пользователем / Subagent aborted by user]".to_string());
-                }
+                // Keep `session.sender` alive so the parent keeps waiting until user resumes/steers.
             }
             if let Some(ref app) = ctx.app_handle {
                 if let Some(state_ref) = app.try_state::<crate::commands::AppState>() {
                     state_ref.remove_active_agent(&ctx.repo_root, &subagent_id);
-                    state_ref.session_registry.update_status(&subagent_id, crate::agent::session_registry::SessionStatus::Finished);
+                    state_ref.session_registry.update_status(&subagent_id, crate::agent::session_registry::SessionStatus::Paused);
                     if let Some(summary) = state_ref.session_registry.get_session(&subagent_id) {
                         let _ = app.emit("agent:session_status", &summary);
                     }
                 }
                 let _ = app.emit(
-                    "subagent:aborted",
+                    "subagent:status",
                     serde_json::json!({
                         "parentTaskId": &parent_id,
                         "subagentId": &subagent_id,
+                        "status": "paused",
+                        "error": "На паузе — направьте субагента для продолжения",
                         "durationMs": duration_ms,
                     }),
                 );
             }
-            bail!("Subagent [{}] was aborted by user", subagent_id);
+            bail!("Subagent [{}] paused by user", subagent_id);
         }
 
         let duration_ms = start_instant.elapsed().as_millis() as f64;

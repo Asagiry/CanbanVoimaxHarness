@@ -342,6 +342,12 @@ impl LlmClient {
                         stream_error = Some("Invalid JSON in LLM stream".to_string());
                         break;
                     };
+                    if event.event.eq_ignore_ascii_case("error")
+                        || payload.get("type").and_then(|v| v.as_str()) == Some("error")
+                    {
+                        stream_error = Some(format!("LLM stream error: {payload}"));
+                        break;
+                    }
                     if let Some(error) = payload.get("error").filter(|error| !error.is_null()) {
                         stream_error = Some(format!("LLM stream error: {error}"));
                         break;
@@ -379,7 +385,17 @@ impl LlmClient {
                         continue;
                     }
 
-                    if let Ok(chunk) = serde_json::from_value::<OpenAIChatChunk>(payload) {
+                    if let Ok(chunk) = serde_json::from_value::<OpenAIChatChunk>(payload.clone()) {
+                        if chunk.choices.is_none() && chunk.usage.is_none() {
+                            if payload.get("message").is_some()
+                                || payload.get("detail").is_some()
+                                || payload.get("msg").is_some()
+                            {
+                                stream_error = Some(format!("LLM stream error: {payload}"));
+                                break;
+                            }
+                            continue;
+                        }
                         if !first_chunk_sent {
                             first_chunk_sent = true;
                             let _ = tx.send(StreamChunk::FirstChunk).await;

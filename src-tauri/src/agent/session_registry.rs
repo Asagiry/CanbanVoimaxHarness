@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
+use tauri::Emitter;
 use crate::commands::state::{ActiveAgentHandle, AppState};
 use crate::commands::tasks::healing::task_id_matches;
 
@@ -308,53 +309,58 @@ pub async fn abort_hierarchical_sessions(
             }
         }
 
-        // Abort matching session in SUBAGENT_SESSIONS
+        // Pause matching session in SUBAGENT_SESSIONS (keep sender & receiver alive so parent keeps waiting)
         let mut subagent_session_matched = false;
+        let mut paused_events: Vec<(Option<tauri::AppHandle>, String, String)> = Vec::new();
         {
             let candidates: Vec<(String, crate::agent::SubagentSession)> = {
                 let sessions = crate::agent::SUBAGENT_SESSIONS.lock().await;
                 sessions.iter().map(|(k, v)| (k.clone(), v.clone())).collect()
             };
             for (sid, session) in candidates {
-                let is_this = {
+                let matched_parent = {
                     let mut info = session.retry_info.lock().await;
                     if is_matching_subagent_key(&sid, p_trim)
                         || is_matching_subagent_key(&info.subagent_id, p_trim)
                         || info.tool_call_id.as_deref() == Some(p_trim)
                     {
-                        info.status = "aborted".to_string();
-                        info.last_error = Some("Прервано пользователем".to_string());
+                        info.status = "paused".to_string();
+                        info.last_error = Some("На паузе — направьте субагента для продолжения".to_string());
                         info.ctx.abort_handle.store(true, Ordering::SeqCst);
-                        true
+                        Some((info.ctx.app_handle.clone(), info.parent_task_id.clone(), info.subagent_id.clone()))
                     } else {
-                        false
+                        None
                     }
                 };
-                if is_this {
+                if let Some((app_opt, parent_tid, sub_id)) = matched_parent {
                     subagent_session_matched = true;
                     session.abort_handle.store(true, Ordering::SeqCst);
                     let mut guard = session.join_handle.lock().await;
                     if let Some(h) = guard.take() {
                         h.abort();
                     }
-                    if let Some(sender) = session.sender.lock().await.take() {
-                        let _ = sender.send("[Субагент прерван пользователем / Subagent aborted by user]".to_string());
-                    }
+                    // Intentionally keep `session.sender` and `SUBAGENT_RECEIVERS` intact:
+                    // parent continues waiting until user steers/resumes this subagent.
+                    paused_events.push((app_opt, parent_tid, sub_id));
                 }
             }
         }
 
-        // Clean up matching receiver from SUBAGENT_RECEIVERS
-        {
-            let mut receivers = crate::agent::SUBAGENT_RECEIVERS.lock().await;
-            let mut keys_to_remove = Vec::new();
-            for k in receivers.keys() {
-                if is_matching_subagent_key(k, p_trim) {
-                    keys_to_remove.push(k.clone());
+        for (app_opt, parent_tid, sub_id) in paused_events {
+            state.session_registry.update_status(&sub_id, SessionStatus::Paused);
+            if let Some(app_h) = app_opt {
+                if let Some(summary) = state.session_registry.get_session(&sub_id) {
+                    let _ = app_h.emit("agent:session_status", &summary);
                 }
-            }
-            for k in keys_to_remove {
-                receivers.remove(&k);
+                let _ = app_h.emit(
+                    "subagent:status",
+                    serde_json::json!({
+                        "parentTaskId": parent_tid,
+                        "subagentId": sub_id,
+                        "status": "paused",
+                        "error": "На паузе — направьте субагента для продолжения",
+                    }),
+                );
             }
         }
 

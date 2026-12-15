@@ -79,6 +79,7 @@ impl StreamChunkConsumer {
         let mut thinking_parser = ThinkingStreamParser::new();
         let mut turn_error: Option<String> = None;
         let mut is_aborted = false;
+        let mut received_done = false;
 
         let mut final_duration_secs = 0.0;
         let mut final_duration_ms = 0.0;
@@ -266,7 +267,10 @@ impl StreamChunkConsumer {
                         tool_tokens: options.tool_tokens,
                     });
                 }
-                StreamChunk::Done => break,
+                StreamChunk::Done => {
+                    received_done = true;
+                    break;
+                }
                 StreamChunk::Error(err) => {
                     eprintln!("CVH [{}]: LLM stream error: {}", options.log_prefix, err);
                     driver.emit_event(AgentEvent::Error(err.clone()));
@@ -274,6 +278,13 @@ impl StreamChunkConsumer {
                     break;
                 }
             }
+        }
+
+        if !is_aborted && turn_error.is_none() && !received_done {
+            let err = "LLM stream terminated unexpectedly before completion".to_string();
+            eprintln!("CVH [{}]: {}", options.log_prefix, err);
+            driver.emit_event(AgentEvent::Error(err.clone()));
+            turn_error = Some(err);
         }
 
         // Flush any remaining characters from the thinking parser

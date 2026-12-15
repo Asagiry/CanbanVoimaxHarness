@@ -78,6 +78,9 @@ pub async fn execute_subagent_bg(
     let sub_abort_handle = Arc::new(AtomicBool::new(false));
     let sub_join_slot = Arc::new(tokio::sync::Mutex::new(None));
 
+    let mut owned_ctx = ctx.to_owned();
+    owned_ctx.abort_handle = Arc::clone(&sub_abort_handle);
+
     let (tx, rx) = oneshot::channel::<String>();
     let retry_info = SubagentRetryInfo {
         parent_task_id: parent_id.to_string(),
@@ -87,7 +90,7 @@ pub async fn execute_subagent_bg(
         role: role.to_string(),
         prompt: prompt.to_string(),
         requested_tools: requested_tools.clone(),
-        ctx: ctx.to_owned(),
+        ctx: owned_ctx.clone(),
         status: "running".to_string(),
         created_at: chrono::Utc::now().timestamp_millis(),
         last_error: None,
@@ -114,8 +117,6 @@ pub async fn execute_subagent_bg(
     }
     prune_subagent_sessions_cache().await;
 
-    let mut owned_ctx = ctx.to_owned();
-    owned_ctx.abort_handle = Arc::clone(&sub_abort_handle);
     let sub_id = subagent_id.clone();
     let title_s = title.to_string();
     let role_s = role.to_string();
