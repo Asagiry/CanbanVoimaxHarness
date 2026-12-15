@@ -421,11 +421,13 @@ impl LlmClient {
                                     }
                                 }
 
-                                // Reasoning / Thought delta
+                                // Reasoning / Thought delta (OpenAI-compatible providers use reasoning_content, reasoning, or thought)
                                 let reasoning = choice
                                     .delta
                                     .reasoning_content
+                                    .or(choice.delta.reasoning)
                                     .or(choice.reasoning_content)
+                                    .or(choice.reasoning)
                                     .or(choice.delta.thought);
                                 if let Some(thought_text) = reasoning {
                                     if !thought_text.is_empty() {

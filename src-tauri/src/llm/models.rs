@@ -437,6 +437,8 @@ pub struct OpenAIDelta {
     #[serde(default)]
     pub reasoning_content: Option<String>,
     #[serde(default)]
+    pub reasoning: Option<String>,
+    #[serde(default)]
     pub thought: Option<String>,
     pub tool_calls: Option<Vec<OpenAIToolCallDelta>>,
 }
@@ -448,6 +450,8 @@ pub struct OpenAIChoiceDelta {
     pub index: Option<usize>,
     #[serde(default)]
     pub reasoning_content: Option<String>,
+    #[serde(default)]
+    pub reasoning: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -508,5 +512,14 @@ mod tests {
         });
         let parsed: ToolDefinition = serde_json::from_value(raw).unwrap();
         assert_eq!(parsed.function.aliases, vec!["bash".to_string()]);
+    }
+
+    #[test]
+    fn test_openai_delta_deserializes_reasoning_field() {
+        let raw = r#"{"choices":[{"index":0,"delta":{"reasoning":"checking start flow"}}]}"#;
+        let chunk: OpenAIChatChunk = serde_json::from_str(raw).unwrap();
+        let choice = &chunk.choices.unwrap()[0];
+        assert_eq!(choice.delta.reasoning.as_deref(), Some("checking start flow"));
+        assert!(choice.delta.reasoning_content.is_none());
     }
 }
