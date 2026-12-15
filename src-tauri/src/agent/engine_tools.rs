@@ -18,6 +18,21 @@ pub enum TurnToolOutcome {
     Terminated(String),
 }
 
+fn is_parallel_readonly_tool(canonical_name: &str) -> bool {
+    matches!(
+        canonical_name,
+        "read_file"
+            | "glob"
+            | "grep"
+            | "list_tasks"
+            | "get_task_history"
+            | "subagent_list"
+            | "load_rule"
+            | "web_search"
+            | "web_fetch"
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_agent_turn_tools<F>(
     config: &AgentSessionConfig,
@@ -74,8 +89,108 @@ where
         }
     }
 
-    // Execute each tool call and record response
-    for (batch_idx, tc) in turn_tool_calls.iter().enumerate() {
+    // Execute tool calls: contiguous pure read-only runs execute concurrently via join_all;
+    // mutating / interactive / orchestration tools execute sequentially in order.
+    let mut batch_idx = 0usize;
+    while batch_idx < total_in_batch {
+        if abort_flag.load(Ordering::SeqCst) {
+            sanitize_unclosed_tool_calls(messages);
+            sync_context_state(&config.app_handle, &config.repo_root, &config.task_id, turn, messages, local_compaction_rev);
+            event_sink(AgentEvent::Aborted);
+            bail!("Agent execution aborted by user");
+        }
+
+        // Check for a contiguous run of >= 2 pure read-only tools to execute in parallel.
+        if is_parallel_readonly_tool(canonical_tool_name(&turn_tool_calls[batch_idx].function.name)) {
+            let mut run_end = batch_idx + 1;
+            while run_end < total_in_batch
+                && is_parallel_readonly_tool(canonical_tool_name(&turn_tool_calls[run_end].function.name))
+            {
+                run_end += 1;
+            }
+            if run_end - batch_idx >= 2 {
+                let slice = &turn_tool_calls[batch_idx..run_end];
+                let mut futs = Vec::with_capacity(slice.len());
+                for (offset, tc) in slice.iter().enumerate() {
+                    let cur_idx = batch_idx + offset;
+                    let b_info = Some(serde_json::json!({
+                        "index": cur_idx + 1,
+                        "total": total_in_batch
+                    }));
+                    event_sink(AgentEvent::ToolCall {
+                        id: tc.id.clone(),
+                        name: tc.function.name.clone(),
+                        arguments: tc.function.arguments.clone(),
+                        batch: b_info.clone(),
+                    });
+                    let parsed_res: Result<serde_json::Value, String> = {
+                        let trimmed = tc.function.arguments.trim();
+                        if trimmed.is_empty() {
+                            Ok(serde_json::json!({}))
+                        } else {
+                            match serde_json::from_str::<serde_json::Value>(trimmed) {
+                                Ok(v) if v.is_object() => Ok(v),
+                                Ok(_) => Err(format!(
+                                    "Invalid JSON arguments for '{}': expected a JSON object, got non-object value",
+                                    tc.function.name
+                                )),
+                                Err(e) => Err(format!(
+                                    "Invalid JSON arguments for '{}': {}",
+                                    tc.function.name, e
+                                )),
+                            }
+                        }
+                    };
+                    let mut call_ctx = tool_ctx.clone();
+                    call_ctx.call_id = Some(&tc.id);
+                    futs.push(async move {
+                        let t0 = std::time::Instant::now();
+                        let res = match parsed_res {
+                            Ok(ref args_val) => execute_tool(&call_ctx, &tc.function.name, args_val).await,
+                            Err(msg) => Err(anyhow::anyhow!("{}", msg)),
+                        };
+                        (tc, b_info, res, t0.elapsed().as_secs_f64() * 1000.0)
+                    });
+                }
+
+                let results = futures_util::future::join_all(futs).await;
+                if abort_flag.load(Ordering::SeqCst) {
+                    sanitize_unclosed_tool_calls(messages);
+                    sync_context_state(&config.app_handle, &config.repo_root, &config.task_id, turn, messages, local_compaction_rev);
+                    event_sink(AgentEvent::Aborted);
+                    bail!("Agent execution aborted by user");
+                }
+
+                for (tc, b_info, exec_result, duration_ms) in results {
+                    recent_tool_calls.push(normalize_tool_call_for_circuit_breaker(
+                        &tc.function.name,
+                        &tc.function.arguments,
+                    ));
+                    if recent_tool_calls.len() > 16 {
+                        recent_tool_calls.remove(0);
+                    }
+                    let (result_str, success) = match exec_result {
+                        Ok(out) => (out, true),
+                        Err(e) => (format!("Error executing {}: {:#}", tc.function.name, e), false),
+                    };
+                    event_sink(AgentEvent::ToolResult {
+                        id: tc.id.clone(),
+                        name: tc.function.name.clone(),
+                        result: result_str.clone(),
+                        success,
+                        duration_ms: Some(duration_ms),
+                        batch: b_info,
+                    });
+                    messages.push(ChatMessage::tool_response(tc.id.clone(), result_str));
+                }
+                crate::db::save_conversation_context(&config.repo_root, &config.task_id, turn, messages, *context_cursor, abort_flag)
+                    .await.map_err(anyhow::Error::msg)?;
+                batch_idx = run_end;
+                continue;
+            }
+        }
+
+        let tc = &turn_tool_calls[batch_idx];
         let batch_info = if total_in_batch > 1 {
             Some(serde_json::json!({
                 "index": batch_idx + 1,
@@ -84,32 +199,28 @@ where
         } else {
             None
         };
-
-        if abort_flag.load(Ordering::SeqCst) {
-            sanitize_unclosed_tool_calls(messages);
-            sync_context_state(&config.app_handle, &config.repo_root, &config.task_id, turn, messages, local_compaction_rev);
-            event_sink(AgentEvent::Aborted);
-            bail!("Agent execution aborted by user");
-        }
+        batch_idx += 1;
 
         if let Some(ref failed_tool) = batch_aborted_by_error {
-            let skip_msg = format!("Skipped: previous tool '{}' in this batch failed", failed_tool);
-            event_sink(AgentEvent::ToolCall {
-                id: tc.id.clone(),
-                name: tc.function.name.clone(),
-                arguments: tc.function.arguments.clone(),
-                batch: batch_info.clone(),
-            });
-            event_sink(AgentEvent::ToolResult {
-                id: tc.id.clone(),
-                name: tc.function.name.clone(),
-                result: skip_msg.clone(),
-                success: false,
-                duration_ms: Some(0.0),
-                batch: batch_info.clone(),
-            });
-            messages.push(ChatMessage::tool_response(tc.id.clone(), skip_msg));
-            continue;
+            if !is_parallel_readonly_tool(canonical_tool_name(&tc.function.name)) {
+                let skip_msg = format!("Skipped: previous tool '{}' in this batch failed", failed_tool);
+                event_sink(AgentEvent::ToolCall {
+                    id: tc.id.clone(),
+                    name: tc.function.name.clone(),
+                    arguments: tc.function.arguments.clone(),
+                    batch: batch_info.clone(),
+                });
+                event_sink(AgentEvent::ToolResult {
+                    id: tc.id.clone(),
+                    name: tc.function.name.clone(),
+                    result: skip_msg.clone(),
+                    success: false,
+                    duration_ms: Some(0.0),
+                    batch: batch_info.clone(),
+                });
+                messages.push(ChatMessage::tool_response(tc.id.clone(), skip_msg));
+                continue;
+            }
         }
 
         event_sink(AgentEvent::ToolCall {

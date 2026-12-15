@@ -4,10 +4,10 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use crate::hooks::{
-    build_windows_cmd_raw_arg, kill_process_tree, read_pipe_capped, MAX_PIPE_CAPTURE_BYTES,
+    build_windows_cmd_raw_arg, kill_process_tree, MAX_PIPE_CAPTURE_BYTES,
 };
 
 #[cfg(windows)]
@@ -314,6 +314,11 @@ pub async fn run_scoped_command_with_stdin(
     let stdout_pipe = child.stdout.take().context("Failed to take stdout")?;
     let stderr_pipe = child.stderr.take().context("Failed to take stderr")?;
 
+    let stdout_shared = Arc::new(std::sync::Mutex::new((Vec::<u8>::new(), false)));
+    let stderr_shared = Arc::new(std::sync::Mutex::new((Vec::<u8>::new(), false)));
+    let stdout_shared_c = Arc::clone(&stdout_shared);
+    let stderr_shared_c = Arc::clone(&stderr_shared);
+
     let run_task = async {
         let stdin_write = async {
             if let (Some(mut pipe), Some(bytes)) = (stdin_pipe, stdin_input) {
@@ -322,30 +327,67 @@ pub async fn run_scoped_command_with_stdin(
             }
         };
 
-        let stdout_drain = async {
-            let (buf, truncated) = read_pipe_capped(stdout_pipe, MAX_PIPE_CAPTURE_BYTES).await;
-            let mut s = decode_output_bytes(&buf);
-            if truncated {
-                s.push_str("\n... [Output truncated: exceeded 4 MiB capture limit]");
+        let drain_into = |mut pipe: tokio::process::ChildStdout, target: Arc<std::sync::Mutex<(Vec<u8>, bool)>>| async move {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match pipe.read(&mut chunk).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let mut guard = target.lock().unwrap_or_else(|p| p.into_inner());
+                        if guard.0.len() < MAX_PIPE_CAPTURE_BYTES {
+                            let take = (MAX_PIPE_CAPTURE_BYTES - guard.0.len()).min(n);
+                            guard.0.extend_from_slice(&chunk[..take]);
+                            if take < n {
+                                guard.1 = true;
+                            }
+                        } else {
+                            guard.1 = true;
+                        }
+                    }
+                }
             }
-            s
         };
 
-        let stderr_drain = async {
-            let (buf, truncated) = read_pipe_capped(stderr_pipe, MAX_PIPE_CAPTURE_BYTES).await;
-            let mut s = decode_output_bytes(&buf);
-            if truncated {
+        let drain_err_into = |mut pipe: tokio::process::ChildStderr, target: Arc<std::sync::Mutex<(Vec<u8>, bool)>>| async move {
+            let mut chunk = [0u8; 8192];
+            loop {
+                match pipe.read(&mut chunk).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        let mut guard = target.lock().unwrap_or_else(|p| p.into_inner());
+                        if guard.0.len() < MAX_PIPE_CAPTURE_BYTES {
+                            let take = (MAX_PIPE_CAPTURE_BYTES - guard.0.len()).min(n);
+                            guard.0.extend_from_slice(&chunk[..take]);
+                            if take < n {
+                                guard.1 = true;
+                            }
+                        } else {
+                            guard.1 = true;
+                        }
+                    }
+                }
+            }
+        };
+
+        let ((), (), ()) = tokio::join!(
+            stdin_write,
+            drain_into(stdout_pipe, stdout_shared_c),
+            drain_err_into(stderr_pipe, stderr_shared_c)
+        );
+        let status = child.wait().await?;
+        let decode_buf = |shared: &Arc<std::sync::Mutex<(Vec<u8>, bool)>>| -> String {
+            let guard = shared.lock().unwrap_or_else(|p| p.into_inner());
+            let mut s = decode_output_bytes(&guard.0);
+            if guard.1 {
                 s.push_str("\n... [Output truncated: exceeded 4 MiB capture limit]");
             }
             s
         };
-        let ((), stdout_str, stderr_str) = tokio::join!(stdin_write, stdout_drain, stderr_drain);
-        let status = child.wait().await?;
         Ok::<crate::hooks::HookExecutionResult, anyhow::Error>(crate::hooks::HookExecutionResult {
             success: status.success(),
             exit_code: status.code(),
-            stdout: stdout_str,
-            stderr: stderr_str,
+            stdout: decode_buf(&stdout_shared),
+            stderr: decode_buf(&stderr_shared),
         })
     };
 
@@ -367,7 +409,16 @@ pub async fn run_scoped_command_with_stdin(
             if let Some(p) = pid {
                 kill_process_tree(p).await;
             }
-            Err(anyhow::anyhow!("Command '{}' timed out after {:?}", cmd_str, timeout))
+            let partial_out = decode_output_bytes(&stdout_shared.lock().unwrap_or_else(|p| p.into_inner()).0);
+            let partial_err = decode_output_bytes(&stderr_shared.lock().unwrap_or_else(|p| p.into_inner()).0);
+            let mut msg = format!("Command '{}' timed out after {:?}", cmd_str, timeout);
+            if !partial_out.trim().is_empty() {
+                msg.push_str(&format!("\n--- PARTIAL STDOUT ---\n{}", partial_out.trim()));
+            }
+            if !partial_err.trim().is_empty() {
+                msg.push_str(&format!("\n--- PARTIAL STDERR ---\n{}", partial_err.trim()));
+            }
+            Err(anyhow::anyhow!(msg))
         }
         _ = check_interval => {
             Err(anyhow::anyhow!("Command cancelled by user"))

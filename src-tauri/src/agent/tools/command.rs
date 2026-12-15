@@ -125,10 +125,12 @@ pub async fn execute_command(
         .and_then(|v| v.get("timeout_sec"))
         .and_then(|v| v.as_u64())
         .unwrap_or(180);
+    let max_timeout = default_timeout.max(600);
     let timeout_secs = args
         .get("timeout_seconds")
         .and_then(|v| v.as_u64())
-        .unwrap_or(default_timeout);
+        .unwrap_or(default_timeout)
+        .clamp(1, max_timeout);
 
     let configured_shell = ctx
         .tool_policy
@@ -152,11 +154,11 @@ pub async fn execute_command(
         res.stderr
     );
 
-    if res.exit_code != Some(0) {
-        bail!("[Exit Code: {}]\n{}", res.exit_code.unwrap_or(-1), output);
+    match res.exit_code {
+        Some(0) => Ok(format!("[Exit Code: 0]\n{}", output)),
+        Some(code) => bail!("[Exit Code: {}]\n{}", code, output),
+        None => bail!("[Process terminated without exit code (killed/signal)]\n{}", output),
     }
-
-    Ok(format!("[Exit Code: 0]\n{}", output))
 }
 
 pub fn format_custom_tool_command(template: &str, args: &serde_json::Value) -> Result<String> {

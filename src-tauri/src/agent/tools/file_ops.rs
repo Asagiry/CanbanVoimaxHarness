@@ -1,9 +1,23 @@
 //! File Operations Tool Handlers (read_file, write_file, edit_file, glob, grep)
 //! Extracted from agent.rs per ub-mode Clean Code & Command Pattern principles.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock};
 use anyhow::{bail, Context, Result};
 use tauri::Emitter;
+
+static FILE_EDIT_LOCKS: LazyLock<std::sync::Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+fn file_lock_for(path: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut map = FILE_EDIT_LOCKS.lock().unwrap_or_else(|p| p.into_inner());
+    if map.len() > 2048 {
+        map.retain(|_, v| Arc::strong_count(v) > 1);
+    }
+    Arc::clone(map.entry(key).or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))))
+}
 
 use crate::agent::text_match::{build_edit_mismatch_error, replace_text_normalized};
 use crate::agent::ToolContext;
@@ -409,6 +423,8 @@ pub async fn execute_write_file(ctx: &ToolContext<'_>, args: &serde_json::Value)
         .context("Missing required parameter 'content'")?;
 
     let target = resolve_safe_path(ctx.worktree_dir, rel_path)?;
+    let file_lock = file_lock_for(&target);
+    let _file_guard = file_lock.lock().await;
     crate::config::atomic_write_file(&target, content).await?;
     if ctx.worktree_dir == ctx.repo_root {
         emit_file_change_events(ctx, rel_path).await;
@@ -435,6 +451,20 @@ pub async fn execute_edit_file(ctx: &ToolContext<'_>, args: &serde_json::Value) 
     let replace_all = args.get("replace_all").and_then(|v| v.as_bool()).unwrap_or(false);
 
     let target = resolve_safe_path(ctx.worktree_dir, rel_path)?;
+    let file_lock = file_lock_for(&target);
+    let _file_guard = file_lock.lock().await;
+    const MAX_EDIT_FILE_BYTES: u64 = 10 * 1024 * 1024;
+    let meta = tokio::fs::metadata(&target)
+        .await
+        .with_context(|| format!("Failed to stat file for edit: {:?}", rel_path))?;
+    if meta.len() > MAX_EDIT_FILE_BYTES {
+        bail!(
+            "File {:?} is too large to edit ({} bytes; limit is {} bytes)",
+            rel_path,
+            meta.len(),
+            MAX_EDIT_FILE_BYTES
+        );
+    }
     let current = tokio::fs::read_to_string(&target)
         .await
         .with_context(|| format!("Failed to read file for edit: {:?}", rel_path))?;

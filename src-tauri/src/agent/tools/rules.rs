@@ -80,9 +80,19 @@ pub async fn execute_load_rule(
         }
     }
 
+    let canonical_repo = std::fs::canonicalize(repo_root).ok();
+    let canonical_wt = std::fs::canonicalize(worktree_dir).ok();
+
     let mut content = None;
     for cand in candidates {
         if cand.is_file() {
+            if let Ok(canon) = std::fs::canonicalize(&cand) {
+                let inside_repo = canonical_repo.as_ref().is_some_and(|r| canon.starts_with(r));
+                let inside_wt = canonical_wt.as_ref().is_some_and(|w| canon.starts_with(w));
+                if !inside_repo && !inside_wt {
+                    continue;
+                }
+            }
             match tokio::fs::read_to_string(&cand).await {
                 Ok(text) => {
                     content = Some(text);
