@@ -3,7 +3,7 @@ use anyhow::{bail, Result};
 use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
 use crate::agent::compactor;
-use crate::agent::react_engine::{self, maybe_compact_messages, ReActEngine, StreamConsumerOptions, SubagentDriver, SubagentDriverConfig};
+use crate::agent::react_engine::{self, ReActEngine, StreamConsumerOptions, SubagentDriver, SubagentDriverConfig};
 use crate::agent::subagent_runtime::{
     find_subagent_session, prune_subagent_sessions_cache, OwnedToolContext,
 };
@@ -123,7 +123,128 @@ pub fn run_inprocess_subagent(
                 own_cw.or(parent_cw).or(initial_sub_context_window).unwrap_or(128_000) as usize
             };
 
-            maybe_compact_messages(&mut sub_messages, sub_context_window);
+            // LLM-backed auto-compaction at 85% of sub_context_window (matching main agent),
+            // emitting visible `subagent:activity` + `agent:compacted` events so compaction is never silent.
+            let compaction_threshold = (sub_context_window * 85) / 100;
+            let current_sub_tokens = compactor::estimate_tokens(&sub_messages);
+            if current_sub_tokens >= compaction_threshold {
+                let target_window = (sub_context_window * 3) / 4;
+                let preserve_initial_user = sub_messages.get(1).is_some_and(|m| {
+                    m.role == crate::llm::Role::User
+                        && !compactor::is_compacted_summary(&m.role, m.as_str().unwrap_or(""))
+                });
+                let condense_start = if preserve_initial_user { 2 } else { 1 };
+                let condense_end = sub_messages.len().saturating_sub(4);
+                let llm_summary = if condense_end > condense_start + 1 {
+                    let summary = compactor::condense_context_with_llm(
+                        &subagent_id,
+                        &sub_messages[condense_start..condense_end],
+                        model,
+                        &base_url,
+                        api_key.as_deref(),
+                        Some(&title),
+                        Some(&prompt),
+                    )
+                    .await;
+                    if summary.trim().is_empty() { None } else { Some(summary) }
+                } else {
+                    None
+                };
+
+                let mut summary_text_opt = llm_summary.clone();
+                let mut compacted_count = 0usize;
+                if let Some(ref summary) = llm_summary {
+                    let mut next_messages = Vec::with_capacity(
+                        sub_messages.len().saturating_sub(condense_end - condense_start) + 1,
+                    );
+                    next_messages.push(sub_messages[0].clone());
+                    if preserve_initial_user {
+                        next_messages.push(sub_messages[1].clone());
+                    }
+                    next_messages.push(ChatMessage::user(format!(
+                        "# Compacted Context Summary\n\n{}",
+                        summary
+                    )));
+                    next_messages.extend_from_slice(&sub_messages[condense_end..]);
+                    crate::agent::sanitizer::repair_tool_pairs(&mut next_messages);
+                    compacted_count = condense_end.saturating_sub(condense_start);
+                    sub_messages = next_messages;
+                }
+                if compactor::estimate_tokens(&sub_messages) > target_window {
+                    let fallback_res = compactor::compact_conversation_to_target(
+                        &mut sub_messages,
+                        target_window,
+                        None,
+                    );
+                    compacted_count += fallback_res.evaporated_tools_count;
+                    if summary_text_opt.is_none() && !fallback_res.preserved_state_summary.is_empty() {
+                        summary_text_opt = Some(fallback_res.preserved_state_summary);
+                    }
+                }
+                let tokens_after = compactor::estimate_tokens(&sub_messages);
+                if tokens_after < current_sub_tokens {
+                    let saved_tokens = current_sub_tokens.saturating_sub(tokens_after);
+                    let summary_text = summary_text_opt.unwrap_or_else(|| {
+                        "Dynamic context compaction: older turns condensed to preserve context window."
+                            .to_string()
+                    });
+                    let compacted_item = ActivityItem {
+                        id: format!("compacted-{}-{}", subagent_id, chrono::Utc::now().timestamp_millis()),
+                        item_type: "compacted".to_string(),
+                        timestamp: chrono::Local::now().format("%H:%M:%S").to_string(),
+                        content: Some(summary_text),
+                        tool: Some(serde_json::json!({
+                            "compactedCount": compacted_count,
+                            "savedTokens": saved_tokens,
+                            "tokensBefore": current_sub_tokens,
+                            "tokensAfter": tokens_after,
+                            "autoCompacted": true,
+                            "contextWindow": sub_context_window,
+                        })),
+                        duration_ms: None,
+                        images: None,
+                    };
+                    let _ = crate::db::append_dialog_items(
+                        &ctx.repo_root,
+                        &subagent_dialog_id,
+                        std::slice::from_ref(&compacted_item),
+                    );
+                    if let Some(ref app) = ctx.app_handle {
+                        let _ = app.emit(
+                            "subagent:activity",
+                            serde_json::json!({
+                                "parentTaskId": &parent_id,
+                                "subagentId": &subagent_id,
+                                "activity": &compacted_item,
+                            }),
+                        );
+                        let _ = app.emit(
+                            "agent:compacted",
+                            serde_json::json!({
+                                "taskId": &subagent_id,
+                                "tokensBefore": current_sub_tokens,
+                                "tokensAfter": tokens_after,
+                                "savedTokens": saved_tokens,
+                                "autoCompacted": true,
+                            }),
+                        );
+                        if let Some(ref cid) = tool_call_id {
+                            if cid != &subagent_id {
+                                let _ = app.emit(
+                                    "agent:compacted",
+                                    serde_json::json!({
+                                        "taskId": cid,
+                                        "tokensBefore": current_sub_tokens,
+                                        "tokensAfter": tokens_after,
+                                        "savedTokens": saved_tokens,
+                                        "autoCompacted": true,
+                                    }),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
 
             let req_tools = if active_sub_tool_defs.is_empty() {
                 None
